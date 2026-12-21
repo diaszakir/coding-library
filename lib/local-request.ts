@@ -10,6 +10,7 @@ export function checkLocalRequest(request: Request, mutation = false) {
   const origin = request.headers.get('origin');
   if ((mutation && !origin) || (origin && origin !== `http://${host}` && origin !== `https://${host}`)) throw new Error('Запрос должен быть отправлен из локальной библиотеки');
   if (mutation && !request.headers.get('content-type')?.startsWith('application/json')) throw new Error('Ожидается JSON');
+  return loopback;
 }
 export async function localJson(request: Request) {
   const reader = request.body?.getReader();

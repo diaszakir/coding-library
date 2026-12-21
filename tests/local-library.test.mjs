@@ -92,6 +92,18 @@ test('filesystem mutations require a loopback host and exact same origin', () =>
   assert.throws(() => checkLocalRequest(request('127.0.0.1:3000','https://example.com'),true));
   assert.throws(() => checkLocalRequest(request('evil.test','http://evil.test'),true));
   assert.throws(() => checkLocalRequest(request('127.0.0.1:3000'),true));
+  assert.equal(checkLocalRequest(request('127.0.0.1:3000','http://127.0.0.1:3000'),true),true);
+  process.env.DEVLIBRARY_ALLOW_NETWORK = 'true';
+  try { assert.equal(checkLocalRequest(request('192.168.1.5:3000','http://192.168.1.5:3000'),true),false); }
+  finally { delete process.env.DEVLIBRARY_ALLOW_NETWORK; }
+});
+test('a fresh write lock blocks writes, a lock left by a crash does not', t => {
+  const {store,data} = fixture(t); const lock = path.join(data,'write.lock');
+  store.catalog(); fs.writeFileSync(lock,'');
+  assert.throws(() => store.saveProgress({version:1}),/занята/);
+  const old = new Date(Date.now() - 120_000); fs.utimesSync(lock,old,old);
+  assert.deepEqual(store.saveProgress({version:1}),{version:1});
+  assert.equal(fs.existsSync(lock),false);
 });
 
 test('a quoted folder or its Notes folder imports with defaults and prevents repeat imports even from trash', t => {

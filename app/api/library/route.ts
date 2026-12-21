@@ -2,11 +2,15 @@ import { createLibraryStore, LibraryError, contentHash } from '@/lib/local-libra
 import { checkLocalRequest, localJson } from '@/lib/local-request';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// Folder browsing and import read the server's disk, so other devices on the network may not use them.
+const serverFolders = new Set(['folders', 'preview', 'import']);
+function onlyThisComputer(loopback: boolean, action: unknown) { if (!loopback && serverFolders.has(action as string)) throw new LibraryError('Импорт папок доступен только на компьютере с сервером', 403); }
 function failure(error: unknown) { return Response.json({ error: error instanceof Error ? error.message : 'Не удалось выполнить операцию' }, { status: error instanceof LibraryError ? error.status : 400 }); }
 export async function GET(request: Request) {
   try {
-    checkLocalRequest(request);
+    const loopback = checkLocalRequest(request);
     const store = createLibraryStore(); const url = new URL(request.url); const action = url.searchParams.get('action');
+    onlyThisComputer(loopback, action);
     let result;
     if (action === 'folders') result = store.folders(url.searchParams.get('path'));
     else if (action === 'note') { const note = store.note(url.searchParams.get('id'),url.searchParams.get('language')); result = { ...note, hash: contentHash(note.text) }; }
@@ -17,7 +21,7 @@ export async function GET(request: Request) {
 }
 export async function POST(request: Request) {
   try {
-    checkLocalRequest(request,true); const input = await localJson(request); const store = createLibraryStore();
+    const loopback = checkLocalRequest(request,true); const input = await localJson(request); onlyThisComputer(loopback, input.action); const store = createLibraryStore();
     let result;
     switch (input.action) {
       case 'preview': result = store.preview(input.path); break;
