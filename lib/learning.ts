@@ -1,4 +1,4 @@
-import { lessonRequirementsMet, SUMMARY_LIMIT, type LearningProgress, type LessonState, type PersonalProject, type StudySession } from './progress.ts';
+import { dailyGoalMinutes, lessonRequirementsMet, SUMMARY_LIMIT, type LearningProgress, type LessonState, type PersonalProject, type StudySession } from './progress.ts';
 
 export type QuizQuestion = { id: string; prompt: string; options: string[]; answer: number; explanation: string };
 export type ProjectInput = Pick<PersonalProject, 'title' | 'description' | 'language' | 'courseId' | 'status' | 'url'> & { id?: string };
@@ -129,7 +129,20 @@ export function learningStats(progress: LearningProgress, now = new Date()) {
   let streak = 0;
   while (activeDates.has(localStudyDate(cursor))) { streak++; cursor.setDate(cursor.getDate() - 1); }
   const totalSeconds = progress.studySessions.reduce((sum, session) => sum + session.seconds, 0);
-  return { seconds: totalSeconds, totalSeconds, todaySeconds: progress.studySessions.filter(session => session.date === today).reduce((sum, session) => sum + session.seconds, 0), weekSeconds: progress.studySessions.filter(session => session.date >= firstDay && session.date <= today).reduce((sum, session) => sum + session.seconds, 0), activeDays: activeDates.size, streak, completedLessons: Object.keys(progress.completed).length, completedProjects: progress.projects.filter(project => project.status === 'completed').length };
+  // Goal streak: days in a row that reached the daily goal; today counts once reached, and an unfinished today does not break it.
+  const byDate = new Map<string, number>();
+  for (const session of progress.studySessions) byDate.set(session.date, (byDate.get(session.date) || 0) + session.seconds);
+  const goalSeconds = progress.dailyGoalMinutes * 60;
+  const goalCursor = new Date(now);
+  if ((byDate.get(today) || 0) < goalSeconds) goalCursor.setDate(goalCursor.getDate() - 1);
+  let goalStreak = 0;
+  while ((byDate.get(localStudyDate(goalCursor)) || 0) >= goalSeconds) { goalStreak++; goalCursor.setDate(goalCursor.getDate() - 1); }
+  return { seconds: totalSeconds, totalSeconds, goalSeconds, goalStreak, todaySeconds: byDate.get(today) || 0, weekSeconds: progress.studySessions.filter(session => session.date >= firstDay && session.date <= today).reduce((sum, session) => sum + session.seconds, 0), activeDays: activeDates.size, streak, completedLessons: Object.keys(progress.completed).length, completedProjects: progress.projects.filter(project => project.status === 'completed').length };
+}
+
+export function setDailyGoal(progress: LearningProgress, minutes: number): LearningProgress {
+  const value = dailyGoalMinutes(minutes);
+  return value === progress.dailyGoalMinutes ? progress : { ...progress, dailyGoalMinutes: value };
 }
 
 export function saveProject(progress: LearningProgress, input: ProjectInput, date = new Date().toISOString()) {

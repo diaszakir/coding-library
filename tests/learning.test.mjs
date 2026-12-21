@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyProgress, finishLesson, parseProgress, experience, mergeProgress } from '../lib/progress.ts';
 import { validateLearningEvidence } from '../lib/progress-validation.ts';
-import { markLessonVideo, setLessonVideoWatched, markLessonNotes, submitLessonQuiz, setLessonSummary, dueReviews, reviewDueDate, recordReview, gradeQuiz, lessonChecklist, addStudyTime, studyByLanguage, learningStats, saveProject, removeProject } from '../lib/learning.ts';
+import { markLessonVideo, setLessonVideoWatched, markLessonNotes, submitLessonQuiz, setLessonSummary, dueReviews, reviewDueDate, recordReview, gradeQuiz, lessonChecklist, addStudyTime, studyByLanguage, learningStats, setDailyGoal, saveProject, removeProject } from '../lib/learning.ts';
 
 const questions = Array.from({ length: 5 }, (_, index) => ({ id: `q${index}`, prompt: `Question ${index}`, options: ['Correct', 'Incorrect'], answer: 0, explanation: 'Reason' }));
 const date = '2026-11-06T10:00:00.000Z';
@@ -211,4 +211,23 @@ test('completed lessons come back for review at growing intervals, forgetting re
   assert.equal(reviewDueDate(finished, 'one'), null);
   const empty = emptyProgress();
   assert.equal(recordReview(empty, 'one', true), empty);
+});
+
+test('daily goal: defaults to 30 minutes, survives reload and merges; goal streak ignores an unfinished today', () => {
+  assert.equal(emptyProgress().dailyGoalMinutes, 30);
+  assert.equal(parseProgress(JSON.stringify({ version: 1, dailyGoalMinutes: 45 }), []).dailyGoalMinutes, 45);
+  for (const bad of [0, 4, 241, 12.5, '30', null]) assert.equal(parseProgress(JSON.stringify({ version: 1, dailyGoalMinutes: bad }), []).dailyGoalMinutes, 30);
+  const base = emptyProgress();
+  assert.equal(setDailyGoal(base, 30), base);
+  const changed = setDailyGoal(base, 60);
+  assert.equal(changed.dailyGoalMinutes, 60);
+  assert.equal(mergeProgress(changed, base, base).dailyGoalMinutes, 60); // a stale device keeps the new goal
+  assert.equal(mergeProgress(base, setDailyGoal(base, 15), base).dailyGoalMinutes, 15);
+  const session = (date, minutes) => ({ id: `${date}:one:Go`, lessonId: 'one', courseId: 'c', language: 'Go', seconds: minutes * 60, date });
+  const progress = { ...emptyProgress(), dailyGoalMinutes: 20, studySessions: [session('2026-01-01', 25), session('2026-01-03', 20), session('2026-01-04', 30), session('2026-01-05', 5)] };
+  const stats = learningStats(progress, new Date(2026, 0, 5, 18));
+  assert.equal(stats.goalSeconds, 1200); assert.equal(stats.todaySeconds, 300);
+  assert.equal(stats.goalStreak, 2); // Jan 3 and 4; today is not over yet, Jan 2 had nothing
+  assert.equal(learningStats({ ...progress, studySessions: [...progress.studySessions, session('2026-01-05', 15)].map((item, index) => index === 4 ? { ...item, id: 'x' } : item) }, new Date(2026, 0, 5, 18)).goalStreak, 3);
+  assert.equal(learningStats(progress, new Date(2026, 0, 7, 9)).goalStreak, 0);
 });

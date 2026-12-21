@@ -1,5 +1,7 @@
 export const STORAGE_KEY = 'devlibrary.progress.v1';
 export const SUMMARY_LIMIT = 2_000;
+export const DEFAULT_DAILY_GOAL = 30;
+export const dailyGoalMinutes = (value: unknown) => Number.isInteger(value) && (value as number) >= 5 && (value as number) <= 240 ? value as number : DEFAULT_DAILY_GOAL;
 export type QuizResult = { answers: number[]; correct: number; total: number; passed: boolean; passPercent: number; attempts: number; submittedAt: string; language?: 'ru' | 'en' };
 // videoOptional marks a lesson with no registered video: reading alone completes it.
 export type LessonState = { videoCompletedAt?: string; videoUpdatedAt?: string; videoOptional?: true; notesCompletedAt?: string; summary?: string; review?: LessonReview; quiz?: QuizResult };
@@ -22,9 +24,10 @@ export type LearningProgress = {
   positions: Record<string, number>;
   lastLesson: string | null;
   language: 'ru' | 'en';
+  dailyGoalMinutes: number;
 };
 export function emptyProgress(): LearningProgress {
-  return { version: 1, learningSchema: 1, legacyCompleted: {}, lessonStates: {}, studySessions: [], projects: [], deletedProjects: {}, completed: {}, originalCompleted: {}, technologies: {}, visited: {}, positions: {}, lastLesson: null, language: 'ru' };
+  return { version: 1, learningSchema: 1, legacyCompleted: {}, lessonStates: {}, studySessions: [], projects: [], deletedProjects: {}, completed: {}, originalCompleted: {}, technologies: {}, visited: {}, positions: {}, lastLesson: null, language: 'ru', dailyGoalMinutes: DEFAULT_DAILY_GOAL };
 }
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const validDate = (value: unknown): value is string => typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value));
@@ -130,6 +133,7 @@ export function parseProgress(raw: string | null, lessonIds: string[], courseIds
   }
   result.lastLesson = valid.has(data.lastLesson) ? data.lastLesson : null;
   result.language = data.language === 'en' ? 'en' : 'ru';
+  result.dailyGoalMinutes = dailyGoalMinutes(data.dailyGoalMinutes);
   return result;
 }
 export function finishLesson(progress: LearningProgress, id: string, date = new Date().toISOString()): LearningProgress {
@@ -181,6 +185,7 @@ export function mergeProgress(disk: LearningProgress, incoming: LearningProgress
     visited: { ...disk.visited }, lessonStates: { ...disk.lessonStates }, completed: { ...disk.completed },
     lastLesson: incoming.lastLesson !== base.lastLesson ? incoming.lastLesson : disk.lastLesson,
     language: incoming.language !== base.language ? incoming.language : disk.language,
+    dailyGoalMinutes: incoming.dailyGoalMinutes !== base.dailyGoalMinutes ? incoming.dailyGoalMinutes : disk.dailyGoalMinutes,
     deletedProjects: { ...disk.deletedProjects },
   };
   for (const [id, date] of Object.entries(incoming.visited)) if (!result.visited[id] || result.visited[id] < date) result.visited[id] = date;
