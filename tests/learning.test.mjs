@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyProgress, finishLesson, parseProgress, experience, mergeProgress } from '../lib/progress.ts';
 import { validateLearningEvidence } from '../lib/progress-validation.ts';
-import { markLessonVideo, setLessonVideoWatched, markLessonNotes, submitLessonQuiz, setLessonSummary, gradeQuiz, lessonChecklist, addStudyTime, studyByLanguage, learningStats, saveProject, removeProject } from '../lib/learning.ts';
+import { markLessonVideo, setLessonVideoWatched, markLessonNotes, submitLessonQuiz, setLessonSummary, dueReviews, reviewDueDate, recordReview, gradeQuiz, lessonChecklist, addStudyTime, studyByLanguage, learningStats, saveProject, removeProject } from '../lib/learning.ts';
 
 const questions = Array.from({ length: 5 }, (_, index) => ({ id: `q${index}`, prompt: `Question ${index}`, options: ['Correct', 'Incorrect'], answer: 0, explanation: 'Reason' }));
 const date = '2026-11-06T10:00:00.000Z';
@@ -187,4 +187,28 @@ test('a lesson summary is saved with reading, survives reload and is not overwri
   assert.equal(disk.lessonStates.one.summary, 'Новое резюме.');
   // The phone still holds the old summary and saves its study time with it.
   assert.equal(mergeProgress(disk, loaded, loaded).lessonStates.one.summary, 'Новое резюме.');
+});
+
+test('completed lessons come back for review at growing intervals, forgetting restarts, stale devices cannot undo', () => {
+  const day = n => new Date(2026, 0, n, 12);
+  const done = markLessonNotes(emptyProgress(), 'one', day(1).toISOString(), true);
+  assert.deepEqual(dueReviews(emptyProgress(), ['one'], day(10)), []);
+  assert.equal(reviewDueDate(done, 'one'), '2026-01-02');
+  assert.deepEqual(dueReviews(done, ['one'], day(1)), []);
+  assert.deepEqual(dueReviews(done, ['one'], day(2)), [{ id: 'one', due: '2026-01-02' }]);
+  let progress = recordReview(done, 'one', true, day(2).toISOString());
+  assert.equal(reviewDueDate(progress, 'one'), '2026-01-05');
+  progress = recordReview(progress, 'one', true, day(5).toISOString());
+  assert.equal(reviewDueDate(progress, 'one'), '2026-01-12');
+  const forgot = recordReview(progress, 'one', false, day(12).toISOString());
+  assert.equal(reviewDueDate(forgot, 'one'), '2026-01-13');
+  assert.equal(forgot.completed.one, done.completed.one);
+  // A device that never saw the reviews saves later and still cannot reset the schedule.
+  assert.equal(mergeProgress(forgot, done, done).lessonStates.one.review.at, day(12).toISOString());
+  assert.deepEqual(parseProgress(JSON.stringify(forgot), ['one']).lessonStates.one.review, forgot.lessonStates.one.review);
+  let finished = done;
+  for (const [index, at] of [2, 5, 12, 33, 93].entries()) { finished = recordReview(finished, 'one', true, new Date(2026, 0, at, 12).toISOString()); assert.equal(finished.lessonStates.one.review.step, index + 1); }
+  assert.equal(reviewDueDate(finished, 'one'), null);
+  const empty = emptyProgress();
+  assert.equal(recordReview(empty, 'one', true), empty);
 });

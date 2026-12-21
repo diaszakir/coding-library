@@ -46,6 +46,34 @@ export function setLessonSummary(progress: LearningProgress, id: string, summary
   return updateLesson(progress, id, { ...state, summary: text }, date);
 }
 
+// Days until the next review after 0, 1, 2… successful reviews in a row; after the last one the lesson leaves the queue.
+export const REVIEW_INTERVALS = [1, 3, 7, 21, 60];
+
+/** Local date (YYYY-MM-DD) when a completed lesson is due for review, or null if it is not reviewed. */
+export function reviewDueDate(progress: LearningProgress, id: string) {
+  const completed = progress.completed[id];
+  const review = progress.lessonStates[id]?.review;
+  const days = REVIEW_INTERVALS[review?.step ?? 0];
+  if (!completed || days === undefined) return null;
+  const due = new Date(review?.at || completed);
+  if (!Number.isFinite(due.getTime())) return null;
+  due.setDate(due.getDate() + days);
+  return localStudyDate(due);
+}
+
+/** Lessons due today or earlier, most overdue first. */
+export function dueReviews(progress: LearningProgress, lessonIds: string[], now = new Date()) {
+  const today = localStudyDate(now);
+  return lessonIds.map(id => ({ id, due: reviewDueDate(progress, id) })).filter((item): item is { id: string; due: string } => Boolean(item.due && item.due <= today)).sort((a, b) => a.due.localeCompare(b.due));
+}
+
+/** Remembered moves the lesson to the next, longer interval; forgotten starts again from one day. */
+export function recordReview(progress: LearningProgress, id: string, remembered: boolean, date = new Date().toISOString()) {
+  const state = progress.lessonStates[id] || {};
+  if (!progress.completed[id]) return progress;
+  return updateLesson(progress, id, { ...state, review: { step: remembered ? (state.review?.step ?? 0) + 1 : 0, at: date } }, date);
+}
+
 export function gradeQuiz(questions: QuizQuestion[], answers: number[], passPercent = 80) {
   if (!questions.length || questions.length > 100 || answers.length !== questions.length || !Number.isFinite(passPercent) || passPercent < 1 || passPercent > 100 || new Set(questions.map(question => question.id)).size !== questions.length) throw new Error('Некорректный тест');
   questions.forEach((question, index) => {
