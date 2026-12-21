@@ -182,3 +182,14 @@ test('tag delimiters and whitespace normalize on saving and library storage cann
     assert.throws(() => store.importCourse({...input,path:source}),/хранилище/);
   }
 });
+test('search finds lessons by their text in any language, with a snippet, and skips the trash', t => {
+  const {store,input} = fixture(t); const {id} = store.importCourse(input);
+  const lessonId = store.catalog().lessons[0].id;
+  assert.deepEqual(store.search('ТЕКСТ урока'), { results: [{ id: lessonId, language: 'ru', snippet: 'Введение Текст урока. [Программа](../../example.py)' }] });
+  assert.equal(store.search('english').results[0].language, 'en');
+  assert.equal(store.search('введение').results.length, 1);
+  assert.deepEqual(store.search('текст несуществующее'), { results: [] });
+  assert.deepEqual(store.search('   '), { results: [] });
+  assert.throws(() => store.search('x'.repeat(201)), /длинный/);
+  store.deleteCourse(id); assert.deepEqual(store.search('текст'), { results: [] });
+});

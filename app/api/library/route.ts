@@ -15,6 +15,7 @@ export async function GET(request: Request) {
     if (action === 'folders') result = store.folders(url.searchParams.get('path'));
     else if (action === 'note') { const note = store.note(url.searchParams.get('id'),url.searchParams.get('language')); result = { ...note, hash: contentHash(note.text) }; }
     else if (action === 'lesson') result = store.lesson(url.searchParams.get('id'));
+    else if (action === 'search') result = store.search(url.searchParams.get('q') || '');
     else result = store.catalog();
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) { return failure(error); }

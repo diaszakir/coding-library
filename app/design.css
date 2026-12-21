@@ -14,3 +14,4 @@ body,button,input,textarea,select{font-family:Onest,system-ui,sans-serif}input::
 .design-header nav::-webkit-scrollbar,.design-categories::-webkit-scrollbar{display:none}
 @media(max-width:700px){.design-section-heading h1{font-size:30px}.design-app .markdown :is(h2,h3,h4){scroll-margin-top:130px}}
 @media(min-width:701px) and (max-width:960px){.design-header{flex-wrap:wrap}.design-header nav{order:2;width:100%;overflow-x:auto;padding-top:6px}.design-header nav a:last-child{display:block}.design-header-search{margin-left:auto}}
+.design-material-snippet{margin-top:6px;line-height:1.55;color:var(--secondary-foreground)!important;overflow-wrap:anywhere}.design-material-snippet mark{background:var(--accent);color:var(--accent-foreground);border-radius:3px;padding:0 2px}
