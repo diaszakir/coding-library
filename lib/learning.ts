@@ -1,4 +1,4 @@
-import type { LearningProgress, LessonState, PersonalProject, StudySession } from './progress';
+import { lessonRequirementsMet, type LearningProgress, type LessonState, type PersonalProject, type StudySession } from './progress.ts';
 
 export type QuizQuestion = { id: string; prompt: string; options: string[]; answer: number; explanation: string };
 export type ProjectInput = Pick<PersonalProject, 'title' | 'description' | 'language' | 'courseId' | 'status' | 'url'> & { id?: string };
@@ -6,15 +6,15 @@ export type ProjectInput = Pick<PersonalProject, 'title' | 'description' | 'lang
 // each writer makes queued/retried saves idempotent across browser tabs.
 const studyWriter = crypto.randomUUID();
 
-export function lessonChecklist(progress: LearningProgress, id: string) {
+export function lessonChecklist(progress: LearningProgress, id: string, hasVideo = true) {
   const state = progress.lessonStates[id];
   const video = Boolean(state?.videoCompletedAt), notes = Boolean(state?.notesCompletedAt), quiz = Boolean(state?.quiz?.passed);
-  return { video, notes, quiz, count: Number(video) + Number(notes), completed: Boolean(progress.completed[id]), legacy: Boolean(progress.legacyCompleted[id]) };
+  return { video, notes, quiz, count: Number(hasVideo && video) + Number(notes), total: hasVideo ? 2 : 1, completed: Boolean(progress.completed[id]), legacy: Boolean(progress.legacyCompleted[id]) };
 }
 
 function updateLesson(progress: LearningProgress, id: string, state: LessonState, date: string): LearningProgress {
   if (!id || ['__proto__', 'constructor', 'prototype'].includes(id)) return progress;
-  const complete = state.videoCompletedAt && state.notesCompletedAt;
+  const complete = lessonRequirementsMet(state);
   const completed = { ...progress.completed };
   if (complete && !completed[id]) completed[id] = date;
   if (!complete && !progress.legacyCompleted[id]) delete completed[id];
@@ -33,9 +33,9 @@ export function setLessonVideoWatched(progress: LearningProgress, id: string, wa
   return updateLesson(progress, id, { ...state, videoCompletedAt: watched ? updatedAt : undefined, videoUpdatedAt: updatedAt }, updatedAt);
 }
 
-export function markLessonNotes(progress: LearningProgress, id: string, date = new Date().toISOString()) {
+export function markLessonNotes(progress: LearningProgress, id: string, date = new Date().toISOString(), videoOptional = false) {
   const state = progress.lessonStates[id] || {};
-  return state.notesCompletedAt ? progress : updateLesson(progress, id, { ...state, notesCompletedAt: date }, date);
+  return state.notesCompletedAt ? progress : updateLesson(progress, id, { ...state, notesCompletedAt: date, ...(videoOptional ? { videoOptional: true as const } : {}) }, date);
 }
 
 export function gradeQuiz(questions: QuizQuestion[], answers: number[], passPercent = 80) {

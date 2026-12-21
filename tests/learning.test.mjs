@@ -18,7 +18,7 @@ test('video and notes complete automatically in any order; quiz is optional', ()
       taken.add(step);
       assert.equal(Boolean(progress.completed.one), taken.has(0) && taken.has(1));
     });
-    assert.deepEqual(lessonChecklist(progress, 'one'), { video: true, notes: true, quiz: taken.has(2), count: 2, completed: true, legacy: false });
+    assert.deepEqual(lessonChecklist(progress, 'one'), { video: true, notes: true, quiz: taken.has(2), count: 2, total: 2, completed: true, legacy: false });
     assert.deepEqual(parseProgress(JSON.stringify(progress), ['one']), progress);
   }
 });
@@ -154,5 +154,22 @@ test('older video-and-notes progress becomes complete with no quiz or a failed q
   assert.equal(loaded.lessonStates.one.quiz, undefined);
   const checked = validateLearningEvidence(loaded, { one: { video: { url: 'https://example.com/video' } } });
   assert.equal(checked.completed.one, date);
-  assert.equal(validateLearningEvidence(loaded, {}).completed.one, undefined);
+  assert.equal(validateLearningEvidence(loaded, {}).completed.one, date);
+});
+
+test('a lesson without a video completes after reading alone, and only while it has no video', () => {
+  const read = markLessonNotes(emptyProgress(), 'one', date, true);
+  assert.equal(read.completed.one, date);
+  assert.deepEqual(lessonChecklist(read, 'one', false), { video: false, notes: true, quiz: false, count: 1, total: 1, completed: true, legacy: false });
+  assert.equal(experience(read, [{ id: 'one', xp: 50 }]).xp, 50);
+  assert.equal(parseProgress(JSON.stringify(read), ['one']).completed.one, date);
+  assert.equal(validateLearningEvidence(read, {}).completed.one, date);
+  // Notes read before this rule existed complete on the next save.
+  const earlier = markLessonNotes(emptyProgress(), 'one', date);
+  assert.equal(earlier.completed.one, undefined);
+  assert.equal(validateLearningEvidence(earlier, {}).completed.one, date);
+  // A lesson that has a video still needs the checkbox, whatever the client claims.
+  const video = { one: { video: { url: 'https://example.com/video' } } };
+  assert.equal(validateLearningEvidence(read, video).completed.one, undefined);
+  assert.equal(validateLearningEvidence(read, video).lessonStates.one.videoOptional, undefined);
 });

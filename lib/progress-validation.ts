@@ -1,4 +1,4 @@
-import type { LearningProgress, LessonState } from './progress';
+import { lessonCompletedAt, lessonRequirementsMet, type LearningProgress, type LessonState } from './progress.ts';
 import type { QuizQuestion } from './learning';
 
 type EvidenceDefinition = { video?: unknown; quiz?: { ru: QuizQuestion[]; en: QuizQuestion[] } };
@@ -10,7 +10,8 @@ export function validateLearningEvidence(progress: LearningProgress, definitions
   for (const [id, saved] of Object.entries(progress.lessonStates)) {
     const definition = definitions[id];
     const state = { ...saved };
-    if (!definition?.video) delete state.videoCompletedAt;
+    if (definition?.video) delete state.videoOptional;
+    else { delete state.videoCompletedAt; state.videoOptional = true; }
     if (state.quiz) {
       const questions = definition?.quiz?.[state.quiz.language || 'ru'];
       if (!questions?.length || questions.length !== state.quiz.answers.length || questions.some((question, index) => !Number.isInteger(state.quiz!.answers[index]) || state.quiz!.answers[index] < 0 || state.quiz!.answers[index] >= question.options.length)) {
@@ -21,7 +22,7 @@ export function validateLearningEvidence(progress: LearningProgress, definitions
       }
     }
     lessonStates[id] = state;
-    if (state.videoCompletedAt && state.notesCompletedAt) completed[id] = progress.completed[id] || [state.videoCompletedAt, state.notesCompletedAt].sort().at(-1)!;
+    if (lessonRequirementsMet(state)) completed[id] = progress.completed[id] || lessonCompletedAt(state);
   }
   return { ...progress, lessonStates, completed };
 }

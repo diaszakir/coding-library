@@ -70,7 +70,7 @@ export function Dashboard({ progress, onNavigate, analytics = false }: Workspace
   const { lesson: next, mode } = nextLearningLesson(catalog.lessons, catalog.courses, progress, readyLessons);
   const course = next ? getLessonCourse(next.id) : undefined;
   const state = next ? progress.lessonStates[next.id] : undefined;
-  const steps = [Boolean(state?.videoCompletedAt), Boolean(state?.notesCompletedAt), Boolean(state?.quiz?.passed)];
+  const stages = [...(next && getLessonLearning(next.id)?.video ? [[t('Видео', 'Video'), Boolean(state?.videoCompletedAt)] as const] : []), [t('Конспект', 'Notes'), Boolean(state?.notesCompletedAt)] as const, [t('Тест по желанию', 'Optional quiz'), Boolean(state?.quiz?.passed)] as const];
   const lastActivity = (item: Course) => Math.max(0, ...item.lessons.flatMap(id => {
     const saved = progress.lessonStates[id];
     return [progress.visited[id], progress.completed[id], saved?.videoUpdatedAt, saved?.videoCompletedAt, saved?.notesCompletedAt, saved?.quiz?.submittedAt].map(date => date ? Date.parse(date) || 0 : 0);
@@ -107,7 +107,7 @@ export function Dashboard({ progress, onNavigate, analytics = false }: Workspace
           <p>{next ? mode === 'review' ? t('Можно вернуться к примерам или проверить себя ещё раз.', 'Revisit the examples or check your understanding again.') : t('Посмотри видео, разберись в конспекте. Тест — когда захочешь проверить себя.', 'Watch the video and work through the notes. Take the quiz whenever you want to check yourself.') : t('Добавь курс, который давно хотел пройти.', 'Add a course you have been meaning to take.')}</p>
           <button className="studio-button" onClick={() => onNavigate(next ? { topic: next.id } : { view: 'manage' })}>{resumeAction}<ArrowRight size={18} /></button>
         </div>
-        {next && <div className="journal-resume-footer"><div className="journal-stages">{[t('Видео', 'Video'), t('Конспект', 'Notes'), t('Тест по желанию', 'Optional quiz')].map((label, index) => <span key={label} className={steps[index] ? 'done' : ''}>{steps[index] ? <Check size={13} /> : <span className="journal-step-dot" />}{label}</span>)}</div><small>{courseDone} / {course?.lessons.length} {t('уроков пройдено', 'lessons complete')}</small></div>}
+        {next && <div className="journal-resume-footer"><div className="journal-stages">{stages.map(([label, done]) => <span key={label} className={done ? 'done' : ''}>{done ? <Check size={13} /> : <span className="journal-step-dot" />}{label}</span>)}</div><small>{courseDone} / {course?.lessons.length} {t('уроков пройдено', 'lessons complete')}</small></div>}
       </section>
       <WeekActivity progress={progress} />
     </div>}
