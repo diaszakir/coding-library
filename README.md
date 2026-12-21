@@ -8,11 +8,11 @@
 
 На компьютере должны быть установлены Git и Docker с Compose. Перед запуском открой Docker Desktop или запусти Docker Engine. Node.js и pnpm на компьютере для этого способа не требуются. Первой сборке нужен интернет для загрузки образа и зависимостей.
 
-После публикации проекта на GitHub другой пользователь может выполнить команды ниже в PowerShell, терминале macOS или Linux. Замени `YOUR_LOGIN` на логин владельца или название организации, где находится репозиторий `devlibrary-portable`:
+После публикации проекта на GitHub другой пользователь может выполнить команды ниже в PowerShell, терминале macOS или Linux. Замени `YOUR_LOGIN` на логин владельца или название организации, где находится репозиторий `coding-library`:
 
 ```sh
-git clone https://github.com/YOUR_LOGIN/devlibrary-portable.git
-cd devlibrary-portable
+git clone https://github.com/YOUR_LOGIN/coding-library.git
+cd coding-library
 docker compose up --build -d --wait
 docker compose ps
 ```
@@ -31,7 +31,7 @@ docker compose exec devlibrary node -e "fetch('http://127.0.0.1:3000/api/library
 
 Повторный запуск и перезапуск контейнера сохраняют созданные курсы и прогресс. Если проект уже запускался на этом компьютере, Compose может использовать существующий том; повторное клонирование само по себе не очищает библиотеку.
 
-Команды управления из папки `devlibrary-portable`:
+Команды управления из папки `coding-library`:
 
 ```sh
 docker compose restart
