@@ -1,4 +1,4 @@
-import { lessonRequirementsMet, type LearningProgress, type LessonState, type PersonalProject, type StudySession } from './progress.ts';
+import { lessonRequirementsMet, SUMMARY_LIMIT, type LearningProgress, type LessonState, type PersonalProject, type StudySession } from './progress.ts';
 
 export type QuizQuestion = { id: string; prompt: string; options: string[]; answer: number; explanation: string };
 export type ProjectInput = Pick<PersonalProject, 'title' | 'description' | 'language' | 'courseId' | 'status' | 'url'> & { id?: string };
@@ -36,6 +36,14 @@ export function setLessonVideoWatched(progress: LearningProgress, id: string, wa
 export function markLessonNotes(progress: LearningProgress, id: string, date = new Date().toISOString(), videoOptional = false) {
   const state = progress.lessonStates[id] || {};
   return state.notesCompletedAt ? progress : updateLesson(progress, id, { ...state, notesCompletedAt: date, ...(videoOptional ? { videoOptional: true as const } : {}) }, date);
+}
+
+/** The learner's own words about the lesson; saved with the reading confirmation or edited later. */
+export function setLessonSummary(progress: LearningProgress, id: string, summary: string, date = new Date().toISOString()) {
+  const state = progress.lessonStates[id] || {};
+  const text = summary.trim().slice(0, SUMMARY_LIMIT);
+  if (!text || text === state.summary) return progress;
+  return updateLesson(progress, id, { ...state, summary: text }, date);
 }
 
 export function gradeQuiz(questions: QuizQuestion[], answers: number[], passPercent = 80) {

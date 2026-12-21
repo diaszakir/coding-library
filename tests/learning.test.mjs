@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyProgress, finishLesson, parseProgress, experience, mergeProgress } from '../lib/progress.ts';
 import { validateLearningEvidence } from '../lib/progress-validation.ts';
-import { markLessonVideo, setLessonVideoWatched, markLessonNotes, submitLessonQuiz, gradeQuiz, lessonChecklist, addStudyTime, studyByLanguage, learningStats, saveProject, removeProject } from '../lib/learning.ts';
+import { markLessonVideo, setLessonVideoWatched, markLessonNotes, submitLessonQuiz, setLessonSummary, gradeQuiz, lessonChecklist, addStudyTime, studyByLanguage, learningStats, saveProject, removeProject } from '../lib/learning.ts';
 
 const questions = Array.from({ length: 5 }, (_, index) => ({ id: `q${index}`, prompt: `Question ${index}`, options: ['Correct', 'Incorrect'], answer: 0, explanation: 'Reason' }));
 const date = '2026-11-06T10:00:00.000Z';
@@ -172,4 +172,19 @@ test('a lesson without a video completes after reading alone, and only while it 
   const video = { one: { video: { url: 'https://example.com/video' } } };
   assert.equal(validateLearningEvidence(read, video).completed.one, undefined);
   assert.equal(validateLearningEvidence(read, video).lessonStates.one.videoOptional, undefined);
+});
+
+test('a lesson summary is saved with reading, survives reload and is not overwritten by a stale device', () => {
+  const read = markLessonNotes(setLessonSummary(emptyProgress(), 'one', '  Главная идея урока.  ', date), 'one', date, true);
+  assert.equal(read.lessonStates.one.summary, 'Главная идея урока.');
+  assert.equal(read.completed.one, date);
+  assert.equal(setLessonSummary(read, 'one', '   '), read);
+  const loaded = parseProgress(JSON.stringify(read), ['one']);
+  assert.equal(loaded.lessonStates.one.summary, 'Главная идея урока.');
+  assert.equal(parseProgress(JSON.stringify({ ...read, lessonStates: { one: { summary: 'x'.repeat(5_000) } } }), ['one']).lessonStates.one.summary.length, 2_000);
+  const edited = setLessonSummary(loaded, 'one', 'Новое резюме.');
+  const disk = mergeProgress(loaded, edited, loaded);
+  assert.equal(disk.lessonStates.one.summary, 'Новое резюме.');
+  // The phone still holds the old summary and saves its study time with it.
+  assert.equal(mergeProgress(disk, loaded, loaded).lessonStates.one.summary, 'Новое резюме.');
 });

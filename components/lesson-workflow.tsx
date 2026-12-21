@@ -1,8 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, Check, CheckCheck, ChevronRight, CircleHelp, ExternalLink, Play, RotateCcw, Video } from 'lucide-react';
-import { gradeQuiz, lessonChecklist, markLessonNotes, setLessonVideoWatched, submitLessonQuiz } from '@/lib/learning';
-import type { LearningProgress } from '@/lib/progress';
+import { gradeQuiz, lessonChecklist, markLessonNotes, setLessonSummary, setLessonVideoWatched, submitLessonQuiz } from '@/lib/learning';
+import { SUMMARY_LIMIT, type LearningProgress } from '@/lib/progress';
 import type { LessonLearning } from '@/data/lesson-learning';
 import { translator, type Language } from '@/lib/i18n';
 
@@ -43,6 +43,11 @@ export function LessonWorkflow({ lessonId, definition, progress, update, hasNote
   const hasVideo = Boolean(definition?.video);
   const state = lessonChecklist(progress, lessonId, hasVideo);
   const [reachedEnd, setReachedEnd] = useState(false);
+  const saved = progress.lessonStates[lessonId]?.summary || '';
+  // null until edited, so a summary that loads after the first render still shows.
+  const [draft, setDraft] = useState<string | null>(null);
+  const summary = draft ?? saved;
+  const summaryChanged = Boolean(summary.trim()) && summary.trim() !== saved;
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!hasNotes || !end.current) return;
@@ -52,7 +57,7 @@ export function LessonWorkflow({ lessonId, definition, progress, update, hasNote
   }, [hasNotes]);
   return <div className="lesson-workflow">
     <div ref={end} className="notes-end" aria-hidden="true" />
-    <section className="lesson-stage notes-stage" id="lesson-reading-confirmation" aria-labelledby="notes-stage-title"><div className="lesson-stage-heading"><span className="stage-icon"><BookOpen size={20} /></span><div><small>{t('ШАГ 02', 'STEP 02')}</small><h2 id="notes-stage-title">{t('Конспект прочитан?', 'Finished reading?')}</h2></div>{state.notes && <span className="stage-badge"><Check size={14} />{t('Прочитано', 'Read')}</span>}</div><p className="stage-help">{t('Попробуй объяснить главную идею своими словами, затем подтверди чтение.', 'Try to explain the main idea in your own words, then confirm you have read the notes.')}</p><button className="secondary-button" disabled={state.notes || !reachedEnd || !hasNotes} onClick={() => update(old => markLessonNotes(old, lessonId, undefined, !hasVideo))}><Check size={16} />{state.notes ? t('Чтение подтверждено', 'Reading confirmed') : t('Я прочитал конспект', 'I read the notes')}</button></section>
+    <section className="lesson-stage notes-stage" id="lesson-reading-confirmation" aria-labelledby="notes-stage-title"><div className="lesson-stage-heading"><span className="stage-icon"><BookOpen size={20} /></span><div><small>{t('ШАГ 02', 'STEP 02')}</small><h2 id="notes-stage-title">{t('Конспект прочитан?', 'Finished reading?')}</h2></div>{state.notes && <span className="stage-badge"><Check size={14} />{t('Прочитано', 'Read')}</span>}</div><p className="stage-help">{t('Не подглядывая в текст, запиши главную идею своими словами, затем подтверди чтение.', 'Without looking at the text, write the main idea in your own words, then confirm you have read the notes.')}</p><label className="lesson-summary"><span>{t('Моё резюме урока', 'My lesson summary')}</span><textarea rows={4} maxLength={SUMMARY_LIMIT} value={summary} onChange={event => setDraft(event.target.value)} placeholder={t('2–3 предложения: о чём урок и как это применить', '2–3 sentences: what the lesson is about and how to use it')} /></label>{state.notes ? <button className="secondary-button" disabled={!summaryChanged} onClick={() => { update(old => setLessonSummary(old, lessonId, summary)); setDraft(null); }}><Check size={16} />{summaryChanged ? t('Сохранить резюме', 'Save summary') : t('Чтение подтверждено', 'Reading confirmed')}</button> : <button className="secondary-button" disabled={!reachedEnd || !hasNotes || !summary.trim()} onClick={() => { update(old => markLessonNotes(setLessonSummary(old, lessonId, summary), lessonId, undefined, !hasVideo)); setDraft(null); }}><Check size={16} />{t('Я прочитал конспект', 'I read the notes')}</button>}</section>
     <section className="lesson-stage quiz-stage" id="lesson-quiz" aria-labelledby="quiz-stage-title"><div className="lesson-stage-heading"><span className="stage-icon"><CircleHelp size={20} /></span><div><small>{t('ПО ЖЕЛАНИЮ', 'OPTIONAL')}</small><h2 id="quiz-stage-title">{t('Проверка теории', 'Theory check')}</h2></div>{state.quiz && <span className="stage-badge"><Check size={14} />{t('Пройдено', 'Passed')}</span>}</div>
       <p className="stage-help">{t('Тест помогает проверить себя и не влияет на завершение урока. Его можно пройти позже или пропустить.', 'The quiz is for self-checking and does not affect lesson completion. Take it later or skip it.')}</p>
       <details className="optional-quiz"><summary>{t('Открыть тест для самопроверки', 'Open the optional quiz')}</summary>

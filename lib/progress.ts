@@ -1,7 +1,8 @@
 export const STORAGE_KEY = 'devlibrary.progress.v1';
+export const SUMMARY_LIMIT = 2_000;
 export type QuizResult = { answers: number[]; correct: number; total: number; passed: boolean; passPercent: number; attempts: number; submittedAt: string; language?: 'ru' | 'en' };
 // videoOptional marks a lesson with no registered video: reading alone completes it.
-export type LessonState = { videoCompletedAt?: string; videoUpdatedAt?: string; videoOptional?: true; notesCompletedAt?: string; quiz?: QuizResult };
+export type LessonState = { videoCompletedAt?: string; videoUpdatedAt?: string; videoOptional?: true; notesCompletedAt?: string; summary?: string; quiz?: QuizResult };
 export type StudySession = { id: string; lessonId: string; courseId: string; language: string; seconds: number; date: string; counters?: Record<string, number>; legacySeconds?: number };
 export type PersonalProject = { id: string; title: string; description: string; language: string; courseId: string | null; status: 'planned' | 'active' | 'completed'; url: string; createdAt: string; updatedAt: string };
 export type LearningProgress = {
@@ -69,6 +70,8 @@ export function parseProgress(raw: string | null, lessonIds: string[], courseIds
     if (validDate(value.videoUpdatedAt)) state.videoUpdatedAt = value.videoUpdatedAt;
     if (validDate(value.notesCompletedAt)) state.notesCompletedAt = value.notesCompletedAt;
     if (value.videoOptional === true) state.videoOptional = true;
+    const summary = boundedText(value.summary, SUMMARY_LIMIT);
+    if (summary) state.summary = summary;
     const quiz = value.quiz;
     if (record(quiz) && Array.isArray(quiz.answers) && quiz.answers.length > 0 && quiz.answers.length <= 100 && quiz.answers.every(answer => Number.isInteger(answer) && answer >= 0 && answer < 100) && Number.isInteger(quiz.correct) && Number.isInteger(quiz.total) && quiz.total === quiz.answers.length && (quiz.correct as number) >= 0 && (quiz.correct as number) <= (quiz.total as number) && validDate(quiz.submittedAt)) {
       const passPercent = typeof quiz.passPercent === 'number' && Number.isFinite(quiz.passPercent) ? Math.max(1, Math.min(100, quiz.passPercent)) : 80;
@@ -191,6 +194,9 @@ export function mergeProgress(disk: LearningProgress, incoming: LearningProgress
     const nextVideoTime = Date.parse(next.videoUpdatedAt || next.videoCompletedAt || '') || 0;
     const video = nextVideoTime > oldVideoTime || nextVideoTime === oldVideoTime && !next.videoCompletedAt ? next : old;
     result.lessonStates[id] = { ...old, ...next, videoCompletedAt: video.videoCompletedAt, videoUpdatedAt: video.videoUpdatedAt, notesCompletedAt: old.notesCompletedAt || next.notesCompletedAt, ...(quiz ? { quiz } : {}) };
+    // A stale tab or device keeps sending its old summary; only a summary it changed may replace the saved one.
+    const summary = next.summary !== base.lessonStates[id]?.summary ? next.summary || old.summary : old.summary;
+    if (summary) result.lessonStates[id].summary = summary; else delete result.lessonStates[id].summary;
     if (lessonRequirementsMet(result.lessonStates[id]) && !result.completed[id]) result.completed[id] = incoming.completed[id] || new Date().toISOString();
     if (!lessonRequirementsMet(result.lessonStates[id]) && !result.legacyCompleted[id]) delete result.completed[id];
   }
