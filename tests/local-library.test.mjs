@@ -90,7 +90,7 @@ test('filesystem mutations require a loopback host and exact same origin', () =>
   const request = (host,origin) => new Request('http://127.0.0.1:3000/api/library',{method:'POST',headers:{host,...(origin?{origin}:{}),'content-type':'application/json'},body:'{}'});
   assert.doesNotThrow(() => checkLocalRequest(request('127.0.0.1:3000','http://127.0.0.1:3000'),true));
   assert.throws(() => checkLocalRequest(request('127.0.0.1:3000','https://example.com'),true));
-  assert.throws(() => checkLocalRequest(request('evil.test','http://evil.test'),true));
+  assert.throws(() => checkLocalRequest(request('evil.test','http://evil.test'),true),{status:403});
   assert.throws(() => checkLocalRequest(request('127.0.0.1:3000'),true));
   assert.equal(checkLocalRequest(request('127.0.0.1:3000','http://127.0.0.1:3000'),true),true);
   process.env.DEVLIBRARY_ALLOW_NETWORK = 'true';
