@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { createLibraryStore, contentHash } from '../lib/local-library.mjs';
+import { inflateRawSync } from 'node:zlib';
 import { checkLocalRequest } from '../lib/local-request.ts';
+import { zip } from '../lib/zip.ts';
 
 function fixture(t) {
   const base = fs.realpathSync(os.tmpdir());
@@ -90,8 +92,20 @@ test('filesystem mutations require a loopback host and exact same origin', () =>
   const request = (host,origin) => new Request('http://127.0.0.1:3000/api/library',{method:'POST',headers:{host,...(origin?{origin}:{}),'content-type':'application/json'},body:'{}'});
   assert.doesNotThrow(() => checkLocalRequest(request('127.0.0.1:3000','http://127.0.0.1:3000'),true));
   assert.throws(() => checkLocalRequest(request('127.0.0.1:3000','https://example.com'),true));
-  assert.throws(() => checkLocalRequest(request('evil.test','http://evil.test'),true));
+  assert.throws(() => checkLocalRequest(request('evil.test','http://evil.test'),true),{status:403});
   assert.throws(() => checkLocalRequest(request('127.0.0.1:3000'),true));
+  assert.equal(checkLocalRequest(request('127.0.0.1:3000','http://127.0.0.1:3000'),true),true);
+  process.env.DEVLIBRARY_ALLOW_NETWORK = 'true';
+  try { assert.equal(checkLocalRequest(request('192.168.1.5:3000','http://192.168.1.5:3000'),true),false); }
+  finally { delete process.env.DEVLIBRARY_ALLOW_NETWORK; }
+});
+test('a fresh write lock blocks writes, a lock left by a crash does not', t => {
+  const {store,data} = fixture(t); const lock = path.join(data,'write.lock');
+  store.catalog(); fs.writeFileSync(lock,'');
+  assert.throws(() => store.saveProgress({version:1}),/занята/);
+  const old = new Date(Date.now() - 120_000); fs.utimesSync(lock,old,old);
+  assert.deepEqual(store.saveProgress({version:1}),{version:1});
+  assert.equal(fs.existsSync(lock),false);
 });
 
 test('a quoted folder or its Notes folder imports with defaults and prevents repeat imports even from trash', t => {
@@ -169,4 +183,51 @@ test('tag delimiters and whitespace normalize on saving and library storage cann
     assert.throws(() => store.preview(source),/хранилище/);
     assert.throws(() => store.importCourse({...input,path:source}),/хранилище/);
   }
+});
+test('search finds lessons by their text in any language, with a snippet, and skips the trash', t => {
+  const {store,input} = fixture(t); const {id} = store.importCourse(input);
+  const lessonId = store.catalog().lessons[0].id;
+  assert.deepEqual(store.search('ТЕКСТ урока'), { results: [{ id: lessonId, language: 'ru', snippet: 'Введение Текст урока. [Программа](../../example.py)' }] });
+  assert.equal(store.search('english').results[0].language, 'en');
+  assert.equal(store.search('введение').results.length, 1);
+  assert.deepEqual(store.search('текст несуществующее'), { results: [] });
+  assert.deepEqual(store.search('   '), { results: [] });
+  assert.throws(() => store.search('x'.repeat(201)), /длинный/);
+  store.deleteCourse(id); assert.deepEqual(store.search('текст'), { results: [] });
+});
+function unzip(archive, target) {
+  const end = archive.length - 22;
+  assert.equal(archive.toString('latin1', end, end + 4), 'PK\x05\x06');
+  let at = archive.readUInt32LE(end + 16);
+  for (let left = archive.readUInt16LE(end + 10); left; left--) {
+    const nameLength = archive.readUInt16LE(at + 28), offset = archive.readUInt32LE(at + 42);
+    const name = archive.toString('utf8', at + 46, at + 46 + nameLength);
+    const start = offset + 30 + nameLength, body = archive.subarray(start, start + archive.readUInt32LE(at + 20));
+    const file = path.join(target, name);
+    if (name.endsWith('/')) fs.mkdirSync(file, { recursive: true });
+    else { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, archive.readUInt16LE(at + 10) ? inflateRawSync(body) : body); }
+    at += 46 + nameLength;
+  }
+}
+test('an unpacked backup opens as the same library, with trash, progress, old notes and empty courses', t => {
+  const {store,input,source,data,seed,root} = fixture(t);
+  fs.mkdirSync(path.join(source,'Notes','02 Практика')); fs.writeFileSync(path.join(source,'Notes','02 Практика','README.ru.md'),'# Практика\n\nТекст.\n');
+  const {id} = store.importCourse(input); const {id:empty} = store.createCourse({title:'Empty'}); const {id:trashed} = store.createCourse({title:'Trashed'});
+  store.deleteCourse(trashed); store.saveProgress({custom:'preserve'});
+  const lesson = store.catalog().lessons[0]; const original = store.note(lesson.id,'ru').text;
+  store.saveNote(lesson.id,'ru','# Введение\n\nНовый текст.\n',contentHash(original));
+  fs.symlinkSync(source,path.join(data,'courses',id,'link'),'junction');
+  fs.writeFileSync(path.join(data,'inbox','video.mp4'),'not imported');
+  const entries = store.backup(); const names = entries.map(entry => entry.name);
+  assert.equal(fs.existsSync(path.join(data,'write.lock')),false);
+  assert.equal(names.some(name => /\/link|inbox|write\.lock/.test(name)),false);
+  const target = path.join(root,'restored'); unzip(zip(entries),target);
+  const restored = createLibraryStore(target,seed); const withoutPaths = ({storage,...catalog}) => { void storage; return catalog; };
+  assert.deepEqual(withoutPaths(restored.catalog()),withoutPaths(store.catalog()));
+  assert.deepEqual(restored.progress(),{custom:'preserve'});
+  assert.equal(restored.note(lesson.id,'ru').text,'# Введение\n\nНовый текст.\n');
+  assert.equal(fs.readFileSync(path.join(target,names.find(name => name.startsWith('backups/'))),'utf8'),original);
+  assert.ok(names.some(name => name.includes('02 Практика')));
+  restored.refreshCourse(empty);
+  assert.throws(() => store.backup(10),error => error.status === 413);
 });

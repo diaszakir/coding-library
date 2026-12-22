@@ -1,4 +1,4 @@
-import type { LearningProgress, LessonState, PersonalProject, StudySession } from './progress';
+import { dailyGoalMinutes, lessonRequirementsMet, SUMMARY_LIMIT, type LearningProgress, type LessonState, type PersonalProject, type StudySession } from './progress.ts';
 
 export type QuizQuestion = { id: string; prompt: string; options: string[]; answer: number; explanation: string };
 export type ProjectInput = Pick<PersonalProject, 'title' | 'description' | 'language' | 'courseId' | 'status' | 'url'> & { id?: string };
@@ -6,15 +6,15 @@ export type ProjectInput = Pick<PersonalProject, 'title' | 'description' | 'lang
 // each writer makes queued/retried saves idempotent across browser tabs.
 const studyWriter = crypto.randomUUID();
 
-export function lessonChecklist(progress: LearningProgress, id: string) {
+export function lessonChecklist(progress: LearningProgress, id: string, hasVideo = true) {
   const state = progress.lessonStates[id];
   const video = Boolean(state?.videoCompletedAt), notes = Boolean(state?.notesCompletedAt), quiz = Boolean(state?.quiz?.passed);
-  return { video, notes, quiz, count: Number(video) + Number(notes), completed: Boolean(progress.completed[id]), legacy: Boolean(progress.legacyCompleted[id]) };
+  return { video, notes, quiz, count: Number(hasVideo && video) + Number(notes), total: hasVideo ? 2 : 1, completed: Boolean(progress.completed[id]), legacy: Boolean(progress.legacyCompleted[id]) };
 }
 
 function updateLesson(progress: LearningProgress, id: string, state: LessonState, date: string): LearningProgress {
   if (!id || ['__proto__', 'constructor', 'prototype'].includes(id)) return progress;
-  const complete = state.videoCompletedAt && state.notesCompletedAt;
+  const complete = lessonRequirementsMet(state);
   const completed = { ...progress.completed };
   if (complete && !completed[id]) completed[id] = date;
   if (!complete && !progress.legacyCompleted[id]) delete completed[id];
@@ -33,9 +33,45 @@ export function setLessonVideoWatched(progress: LearningProgress, id: string, wa
   return updateLesson(progress, id, { ...state, videoCompletedAt: watched ? updatedAt : undefined, videoUpdatedAt: updatedAt }, updatedAt);
 }
 
-export function markLessonNotes(progress: LearningProgress, id: string, date = new Date().toISOString()) {
+export function markLessonNotes(progress: LearningProgress, id: string, date = new Date().toISOString(), videoOptional = false) {
   const state = progress.lessonStates[id] || {};
-  return state.notesCompletedAt ? progress : updateLesson(progress, id, { ...state, notesCompletedAt: date }, date);
+  return state.notesCompletedAt ? progress : updateLesson(progress, id, { ...state, notesCompletedAt: date, ...(videoOptional ? { videoOptional: true as const } : {}) }, date);
+}
+
+/** The learner's own words about the lesson; saved with the reading confirmation or edited later. */
+export function setLessonSummary(progress: LearningProgress, id: string, summary: string, date = new Date().toISOString()) {
+  const state = progress.lessonStates[id] || {};
+  const text = summary.trim().slice(0, SUMMARY_LIMIT);
+  if (!text || text === state.summary) return progress;
+  return updateLesson(progress, id, { ...state, summary: text }, date);
+}
+
+// Days until the next review after 0, 1, 2… successful reviews in a row; after the last one the lesson leaves the queue.
+export const REVIEW_INTERVALS = [1, 3, 7, 21, 60];
+
+/** Local date (YYYY-MM-DD) when a completed lesson is due for review, or null if it is not reviewed. */
+export function reviewDueDate(progress: LearningProgress, id: string) {
+  const completed = progress.completed[id];
+  const review = progress.lessonStates[id]?.review;
+  const days = REVIEW_INTERVALS[review?.step ?? 0];
+  if (!completed || days === undefined) return null;
+  const due = new Date(review?.at || completed);
+  if (!Number.isFinite(due.getTime())) return null;
+  due.setDate(due.getDate() + days);
+  return localStudyDate(due);
+}
+
+/** Lessons due today or earlier, most overdue first. */
+export function dueReviews(progress: LearningProgress, lessonIds: string[], now = new Date()) {
+  const today = localStudyDate(now);
+  return lessonIds.map(id => ({ id, due: reviewDueDate(progress, id) })).filter((item): item is { id: string; due: string } => Boolean(item.due && item.due <= today)).sort((a, b) => a.due.localeCompare(b.due));
+}
+
+/** Remembered moves the lesson to the next, longer interval; forgotten starts again from one day. */
+export function recordReview(progress: LearningProgress, id: string, remembered: boolean, date = new Date().toISOString()) {
+  const state = progress.lessonStates[id] || {};
+  if (!progress.completed[id]) return progress;
+  return updateLesson(progress, id, { ...state, review: { step: remembered ? (state.review?.step ?? 0) + 1 : 0, at: date } }, date);
 }
 
 export function gradeQuiz(questions: QuizQuestion[], answers: number[], passPercent = 80) {
@@ -93,7 +129,20 @@ export function learningStats(progress: LearningProgress, now = new Date()) {
   let streak = 0;
   while (activeDates.has(localStudyDate(cursor))) { streak++; cursor.setDate(cursor.getDate() - 1); }
   const totalSeconds = progress.studySessions.reduce((sum, session) => sum + session.seconds, 0);
-  return { seconds: totalSeconds, totalSeconds, todaySeconds: progress.studySessions.filter(session => session.date === today).reduce((sum, session) => sum + session.seconds, 0), weekSeconds: progress.studySessions.filter(session => session.date >= firstDay && session.date <= today).reduce((sum, session) => sum + session.seconds, 0), activeDays: activeDates.size, streak, completedLessons: Object.keys(progress.completed).length, completedProjects: progress.projects.filter(project => project.status === 'completed').length };
+  // Goal streak: days in a row that reached the daily goal; today counts once reached, and an unfinished today does not break it.
+  const byDate = new Map<string, number>();
+  for (const session of progress.studySessions) byDate.set(session.date, (byDate.get(session.date) || 0) + session.seconds);
+  const goalSeconds = progress.dailyGoalMinutes * 60;
+  const goalCursor = new Date(now);
+  if ((byDate.get(today) || 0) < goalSeconds) goalCursor.setDate(goalCursor.getDate() - 1);
+  let goalStreak = 0;
+  while ((byDate.get(localStudyDate(goalCursor)) || 0) >= goalSeconds) { goalStreak++; goalCursor.setDate(goalCursor.getDate() - 1); }
+  return { seconds: totalSeconds, totalSeconds, goalSeconds, goalStreak, todaySeconds: byDate.get(today) || 0, weekSeconds: progress.studySessions.filter(session => session.date >= firstDay && session.date <= today).reduce((sum, session) => sum + session.seconds, 0), activeDays: activeDates.size, streak, completedLessons: Object.keys(progress.completed).length, completedProjects: progress.projects.filter(project => project.status === 'completed').length };
+}
+
+export function setDailyGoal(progress: LearningProgress, minutes: number): LearningProgress {
+  const value = dailyGoalMinutes(minutes);
+  return value === progress.dailyGoalMinutes ? progress : { ...progress, dailyGoalMinutes: value };
 }
 
 export function saveProject(progress: LearningProgress, input: ProjectInput, date = new Date().toISOString()) {

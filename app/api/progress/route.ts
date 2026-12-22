@@ -1,4 +1,4 @@
-import { createLibraryStore } from '@/lib/local-library.mjs';
+import { createLibraryStore, LibraryError } from '@/lib/local-library.mjs';
 import { checkLocalRequest, localJson } from '@/lib/local-request';
 import { parseProgress, mergeProgress } from '@/lib/progress';
 import { validateLearningEvidence } from '@/lib/progress-validation';
@@ -6,9 +6,11 @@ import { lessonLearning } from '@/data/lesson-learning';
 import { technologyIds } from '@/data/roadmaps';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// Access and lock errors keep their own status; anything else is reported generically.
+function failure(error: unknown, message: string, status: number) { return error instanceof LibraryError ? Response.json({ error: error.message }, { status: error.status }) : Response.json({ error: message }, { status }); }
 export async function GET(request: Request) {
   try { checkLocalRequest(request); return Response.json(createLibraryStore().progress(), { headers: { 'Cache-Control': 'no-store' } }); }
-  catch { return Response.json({ error: 'Не удалось прочитать файл прогресса' }, { status: 500 }); }
+  catch (error) { return failure(error, 'Не удалось прочитать файл прогресса', 500); }
 }
 export async function POST(request: Request) {
   try {
@@ -22,5 +24,5 @@ export async function POST(request: Request) {
       const incoming = validateLearningEvidence({ ...progress, legacyCompleted: disk ? disk.legacyCompleted : progress.legacyCompleted }, lessonLearning);
       return validateLearningEvidence(disk ? mergeProgress(disk, incoming, base) : incoming, lessonLearning);
     },input.initialize === true));
-  } catch { return Response.json({ error: 'Не удалось сохранить прогресс на диск' }, { status: 400 }); }
+  } catch (error) { return failure(error, 'Не удалось сохранить прогресс на диск', 400); }
 }

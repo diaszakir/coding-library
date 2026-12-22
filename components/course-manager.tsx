@@ -1,7 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { FolderOpen, Plus, Pencil, Trash2, RotateCcw, ArrowLeft, BookOpen, RefreshCw } from 'lucide-react';
+import { FolderOpen, Plus, Pencil, Trash2, RotateCcw, ArrowLeft, BookOpen, RefreshCw, Download } from 'lucide-react';
 import { useCatalog, libraryRequest } from '@/components/catalog-provider';
 import type { Course } from '@/lib/catalog';
 import { AddNoteForm, CourseCreator, CourseOptions, defaultFields, type CourseFields } from '@/components/course-authoring';
@@ -23,6 +23,15 @@ export function CourseManager({ onOpen, initialCourse }: { onOpen: (id: string) 
     try { await work(); } catch (error) { setError(error instanceof Error ? error.message : 'Не удалось выполнить операцию'); }
     finally { setBusy(false); }
   }
+  async function downloadBackup() {
+    const response = await fetch('/api/library?action=backup', { cache:'no-store' });
+    if (!response.ok) throw new Error((await response.json() as { error: string }).error);
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url; link.download = `devlibrary-${new Date().toLocaleDateString('sv')}.zip`; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setMessage('Резервная копия скачана. Храни её вне этого компьютера.');
+  }
   function start(course?: Course) {
     setEdit(course?.id || 'new'); setFields(course || defaultFields);
     setNote(null); setAddingNote(false); setError(''); setMessage('');
@@ -41,9 +50,9 @@ export function CourseManager({ onOpen, initialCourse }: { onOpen: (id: string) 
   const course = catalog.courses.find(course => course.id === edit);
   const patch = (value: Partial<CourseFields>) => setFields(old => ({ ...old,...value }));
   return <section className="course-manager">
-    <div className="manager-heading"><div><span className="eyebrow">ЛОКАЛЬНАЯ БИБЛИОТЕКА</span><h1>Управление курсами</h1><p>Твои материалы, в твоей локальной копии приложения.</p></div>{!edit && <button className="primary-button" onClick={() => start()}><Plus size={18}/>Добавить курс</button>}</div>
+    <div className="manager-heading"><div><span className="eyebrow">ЛОКАЛЬНАЯ БИБЛИОТЕКА</span><h1>Управление курсами</h1><p>Твои материалы, в твоей локальной копии приложения.</p></div>{!edit && <div className="manager-actions"><button className="secondary-button" disabled={busy} onClick={() => void run(downloadBackup)}><Download size={16}/>Скачать резервную копию</button><button className="primary-button" onClick={() => start()}><Plus size={18}/>Добавить курс</button></div>}</div>
     {!edit && <p className="muted">Добавляй собственные курсы и конспекты или попроси ИИ подготовить их по <Link href="/agents">инструкции для агентов</Link>.</p>}
-    {!edit && <details className="storage-card storage-details"><summary><FolderOpen size={18}/>Где хранятся материалы</summary><code>{catalog.storage.root}</code><p>Конспекты сохраняются здесь автоматически. Папка для новых курсов: <code>{catalog.storage.inbox}</code></p></details>}
+    {!edit && <details className="storage-card storage-details"><summary><FolderOpen size={18}/>Где хранятся материалы</summary><code>{catalog.storage.root}</code><p>Конспекты сохраняются здесь автоматически. Папка для новых курсов: <code>{catalog.storage.inbox}</code></p><p>В резервную копию входят курсы с корзиной, прогресс, резюме и прежние версии конспектов. Папка для новых курсов не входит.</p></details>}
     {error && <p className="storage-warning" role="alert">{error}</p>}
     {message && <p className="manager-success" role="status">{message}</p>}
     {edit === 'new' ? <CourseCreator onCancel={() => setEdit(null)} onOpen={onOpen} onCreated={async id => {

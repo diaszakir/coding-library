@@ -6,7 +6,7 @@ import { useCatalog } from '@/components/catalog-provider';
 import { CourseMark, Difficulty } from '@/components/course-display';
 import { Progress } from '@/components/ui/progress';
 import { experience, type LearningProgress } from '@/lib/progress';
-import { saveProject, removeProject } from '@/lib/learning';
+import { saveProject, removeProject, dueReviews, recordReview, learningStats, setDailyGoal } from '@/lib/learning';
 import { getLessonLearning } from '@/data/lesson-learning';
 import { translator, countLabel } from '@/lib/i18n';
 import { hasCourseActivity, nextLearningLesson } from '@/lib/learning-resume';
@@ -54,13 +54,38 @@ export function LanguageTime({ progress }: Pick<WorkspaceProps, 'progress'>) {
   const t = translator(progress.language); const languages = totals(progress); const total = languages.reduce((sum, [, value]) => sum + value, 0);
   return <section className="studio-panel studio-language-time"><div className="studio-section-title"><h2>{t('Во что вложено время', 'Where your time goes')}</h2><Code2 size={18} /></div><p className="studio-caption">{t('Активное время в уроках, по языкам', 'Active lesson time, by language')}</p>{languages.length ? <div className="studio-language-list">{languages.map(([language, seconds], index) => <div key={language}><div><span><i style={{ background: ['#3559a2','#b16b4d','#7b8970','#a68c51'][index % 4] }} />{language}</span><strong>{duration(seconds, progress.language)}</strong></div><Progress value={seconds / total * 100} aria-label={`${language}: ${duration(seconds, progress.language)}`} /></div>)}</div> : <div className="studio-time-empty"><span>00<span>:00</span></span><p>{t('Первые минуты появятся, когда начнёшь урок.', 'Your first minutes will appear when you start a lesson.')}</p></div>}<p className="studio-footnote">{t('Учитывается только время в открытом уроке. Перерывы и другие вкладки не считаются.', 'Only time in an open lesson counts. Breaks and other tabs are excluded.')}</p></section>;
 }
-function WeekActivity({ progress }: Pick<WorkspaceProps, 'progress'>) {
+function WeekActivity({ progress, update }: Pick<WorkspaceProps, 'progress'> & { update?: Update }) {
   const t = translator(progress.language); const today = new Date();
+  const { todaySeconds, goalSeconds, goalStreak } = learningStats(progress, today);
+  const goal = progress.dailyGoalMinutes, left = Math.ceil((goalSeconds - todaySeconds) / 60);
   const days = Array.from({ length: 7 }, (_, index) => { const date = new Date(today); date.setDate(today.getDate() - 6 + index); const key = dateKey(date); const seconds = progress.studySessions.filter(session => session.date === key).reduce((sum, session) => sum + session.seconds, 0); return { key, date, seconds }; });
   const maximum = Math.max(1800, ...days.map(day => day.seconds));
-  return <section className="studio-panel studio-week-panel"><div className="studio-section-title"><h2>{t('Эта неделя', 'This week')}</h2><span className="studio-pill">{duration(days.reduce((sum, day) => sum + day.seconds, 0), progress.language)}</span></div><p className="studio-caption">{t('Последние семь дней твоих занятий', 'Your last seven days of learning')}</p><div className="studio-week" aria-label={t('Время за последние семь дней', 'Study time over the last seven days')}>{days.map((day, index) => <div key={day.key} className={index === 6 ? 'today' : ''} title={`${day.date.toLocaleDateString(progress.language)}: ${duration(day.seconds, progress.language)}`}><span>{day.seconds ? duration(day.seconds, progress.language) : '—'}</span><div><i style={{ height: `${day.seconds ? Math.max(4, day.seconds / maximum * 100) : 0}%` }} /></div><small>{day.date.toLocaleDateString(progress.language, { weekday: 'short' })}</small></div>)}</div><p className="studio-week-note">{days.some(day => day.seconds) ? t('Каждая отметка — время, которое ты уже уделил учёбе.', 'Each mark is time you have already given to learning.') : t('Здесь будут твои занятия. Начать можно с одного урока.', 'Your sessions will appear here. One lesson is enough to begin.')}</p></section>;
+  return <section className="studio-panel studio-week-panel"><div className="studio-section-title"><h2>{t('Эта неделя', 'This week')}</h2><span className="studio-pill">{duration(days.reduce((sum, day) => sum + day.seconds, 0), progress.language)}</span></div><p className="studio-caption">{t('Последние семь дней твоих занятий', 'Your last seven days of learning')}</p><div className="daily-goal"><div className="daily-goal-head"><span>{t('Цель на сегодня', 'Today’s goal')}</span><strong>{Math.floor(todaySeconds / 60)} / {goal} {t('мин', 'min')}</strong></div><Progress value={Math.min(100, todaySeconds / goalSeconds * 100)} aria-label={t('Цель на сегодня', 'Today’s goal')} /><div className="daily-goal-foot"><small>{left > 0 ? t(`Осталось ${left} мин`, `${left} min to go`) : t('Цель выполнена', 'Goal reached')}{goalStreak ? ` · ${t('дней подряд с целью', 'days in a row')}: ${goalStreak}` : ''}</small>{update && <label>{t('Цель в день', 'Daily goal')}<select value={goal} onChange={event => update(old => setDailyGoal(old, Number(event.target.value)))}>{[...new Set([15, 30, 45, 60, 90, goal])].sort((a, b) => a - b).map(minutes => <option key={minutes} value={minutes}>{minutes} {t('мин', 'min')}</option>)}</select></label>}</div></div><div className="studio-week" aria-label={t('Время за последние семь дней', 'Study time over the last seven days')}>{days.map((day, index) => <div key={day.key} className={`${index === 6 ? 'today' : ''} ${day.seconds >= goalSeconds ? 'goal-met' : ''}`} title={`${day.date.toLocaleDateString(progress.language)}: ${duration(day.seconds, progress.language)}`}><span>{day.seconds ? duration(day.seconds, progress.language) : '—'}</span><div><i style={{ height: `${day.seconds ? Math.max(4, day.seconds / maximum * 100) : 0}%` }} /></div><small>{day.date.toLocaleDateString(progress.language, { weekday: 'short' })}</small></div>)}</div><p className="studio-week-note">{days.some(day => day.seconds) ? t('Каждая отметка — время, которое ты уже уделил учёбе.', 'Each mark is time you have already given to learning.') : t('Здесь будут твои занятия. Начать можно с одного урока.', 'Your sessions will appear here. One lesson is enough to begin.')}</p></section>;
 }
-export function Dashboard({ progress, onNavigate, analytics = false }: WorkspaceProps & { analytics?: boolean }) {
+type Update = (change: (old: LearningProgress) => LearningProgress) => void;
+function ReviewQueue({ progress, update, onNavigate }: WorkspaceProps & { update: Update }) {
+  const { catalog, getLesson, getLessonCourse } = useCatalog();
+  const t = translator(progress.language);
+  const [revealed, setRevealed] = useState<string | null>(null);
+  const due = dueReviews(progress, catalog.lessons.map(lesson => lesson.id));
+  if (!due.length) return null;
+  const answer = (id: string, remembered: boolean) => { update(old => recordReview(old, id, remembered)); setRevealed(null); };
+  return <section className="studio-panel review-queue" aria-labelledby="review-queue-title">
+    <div className="studio-section-title"><div><span className="journal-section-index">{t('ПОВТОРЕНИЕ', 'REVIEW')}</span><h2 id="review-queue-title">{t('Повторить сегодня', 'Review today')}</h2></div><span className="studio-pill">{countLabel(due.length, progress.language, 'lessons')}</span></div>
+    <p className="studio-caption">{t('Сначала вспомни главную идею урока, потом открой своё резюме и сверься.', 'First recall the main idea of the lesson, then reveal your summary and compare.')}</p>
+    <ul>{due.slice(0, 5).map(({ id }) => {
+      const summary = progress.lessonStates[id]?.summary;
+      return <li key={id}>
+        <div className="review-lesson"><strong>{getLesson(id)?.titles[progress.language]}</strong><span>{getLessonCourse(id)?.title}</span></div>
+        {revealed === id ? <>
+          <p className="review-summary">{summary || t('Резюме нет. Открой урок и пробеги конспект.', 'No summary yet. Open the lesson and skim the notes.')}</p>
+          <div className="review-actions"><button className="secondary-button" onClick={() => answer(id, true)}><Check size={16} />{t('Помню', 'I remember')}</button><button className="secondary-button" onClick={() => answer(id, false)}>{t('Не помню', 'I forgot')}</button><button className="text-button" onClick={() => onNavigate({ topic: id })}>{t('Открыть урок', 'Open lesson')}<ArrowRight size={16} /></button></div>
+        </> : <button className="secondary-button" onClick={() => setRevealed(id)}>{t('Показать резюме', 'Show summary')}</button>}
+      </li>;
+    })}</ul>
+  </section>;
+}
+export function Dashboard({ progress, onNavigate, update, analytics = false }: WorkspaceProps & { update?: Update; analytics?: boolean }) {
   const { catalog, getLesson, getLessonCourse } = useCatalog();
   const t = translator(progress.language);
   const stats = experience(progress, catalog.lessons);
@@ -70,7 +95,7 @@ export function Dashboard({ progress, onNavigate, analytics = false }: Workspace
   const { lesson: next, mode } = nextLearningLesson(catalog.lessons, catalog.courses, progress, readyLessons);
   const course = next ? getLessonCourse(next.id) : undefined;
   const state = next ? progress.lessonStates[next.id] : undefined;
-  const steps = [Boolean(state?.videoCompletedAt), Boolean(state?.notesCompletedAt), Boolean(state?.quiz?.passed)];
+  const stages = [...(next && getLessonLearning(next.id)?.video ? [[t('Видео', 'Video'), Boolean(state?.videoCompletedAt)] as const] : []), [t('Конспект', 'Notes'), Boolean(state?.notesCompletedAt)] as const, [t('Тест по желанию', 'Optional quiz'), Boolean(state?.quiz?.passed)] as const];
   const lastActivity = (item: Course) => Math.max(0, ...item.lessons.flatMap(id => {
     const saved = progress.lessonStates[id];
     return [progress.visited[id], progress.completed[id], saved?.videoUpdatedAt, saved?.videoCompletedAt, saved?.notesCompletedAt, saved?.quiz?.submittedAt].map(date => date ? Date.parse(date) || 0 : 0);
@@ -107,9 +132,9 @@ export function Dashboard({ progress, onNavigate, analytics = false }: Workspace
           <p>{next ? mode === 'review' ? t('Можно вернуться к примерам или проверить себя ещё раз.', 'Revisit the examples or check your understanding again.') : t('Посмотри видео, разберись в конспекте. Тест — когда захочешь проверить себя.', 'Watch the video and work through the notes. Take the quiz whenever you want to check yourself.') : t('Добавь курс, который давно хотел пройти.', 'Add a course you have been meaning to take.')}</p>
           <button className="studio-button" onClick={() => onNavigate(next ? { topic: next.id } : { view: 'manage' })}>{resumeAction}<ArrowRight size={18} /></button>
         </div>
-        {next && <div className="journal-resume-footer"><div className="journal-stages">{[t('Видео', 'Video'), t('Конспект', 'Notes'), t('Тест по желанию', 'Optional quiz')].map((label, index) => <span key={label} className={steps[index] ? 'done' : ''}>{steps[index] ? <Check size={13} /> : <span className="journal-step-dot" />}{label}</span>)}</div><small>{courseDone} / {course?.lessons.length} {t('уроков пройдено', 'lessons complete')}</small></div>}
+        {next && <div className="journal-resume-footer"><div className="journal-stages">{stages.map(([label, done]) => <span key={label} className={done ? 'done' : ''}>{done ? <Check size={13} /> : <span className="journal-step-dot" />}{label}</span>)}</div><small>{courseDone} / {course?.lessons.length} {t('уроков пройдено', 'lessons complete')}</small></div>}
       </section>
-      <WeekActivity progress={progress} />
+      <WeekActivity progress={progress} update={update} />
     </div>}
     <div className="studio-stat-grid">{[
       { value: String(done), label: t('уроков позади', 'lessons behind you'), detail: t('завершённые шаги', 'completed steps') },
@@ -118,7 +143,8 @@ export function Dashboard({ progress, onNavigate, analytics = false }: Workspace
       { value: String(stats.level), label: t('текущий уровень', 'current level'), detail: `${stats.xp} XP · ${stats.next} ${t('до следующего', 'to the next')}` },
     ].map(item => <div className="studio-stat" key={item.label}><strong>{item.value}</strong><span>{item.label}</span><small>{item.detail}</small></div>)}</div>
     {!analytics && milestone && <section className="journal-milestone"><span className="journal-milestone-icon"><Target size={21} /></span><div><small>{t('БЛИЖАЙШАЯ ОТМЕТКА', 'NEXT MILESTONE')}</small><h2>{milestone.title}</h2></div><div className="journal-milestone-progress"><p>{milestone.remaining} <strong>{milestone.target - milestone.value} {milestone.unit}</strong></p><Progress value={milestone.value / milestone.target * 100} aria-label={milestone.title} /></div><button className="text-button" onClick={() => onNavigate({ view: 'achievements' })}>{t('Достижения', 'Achievements')}<ArrowUpRight size={16} /></button></section>}
-    {analytics ? <div className="studio-main-grid"><WeekActivity progress={progress} /><LanguageTime progress={progress} /></div> : <>
+    {analytics ? <div className="studio-main-grid"><WeekActivity progress={progress} update={update} /><LanguageTime progress={progress} /></div> : <>
+      {update && <ReviewQueue progress={progress} update={update} onNavigate={onNavigate} />}
       <div className="studio-section-title standalone"><div><span className="journal-section-index">01 / {t('УЧИТЬСЯ', 'LEARN')}</span><h2>{active.length ? t('Открытые главы', 'Open chapters') : t('С чего начнём', 'Where to begin')}</h2></div><button onClick={() => onNavigate({ view: 'catalog' })}>{t('Вся библиотека', 'Full library')}<ArrowRight size={16} /></button></div>
       <div className="studio-course-grid">{featured.map(course => <CourseTile key={course.id} course={course} progress={progress} onNavigate={onNavigate} />)}</div>
       <div className="studio-bottom-grid"><LanguageTime progress={progress} /><section className="studio-project-callout"><span className="journal-section-index">02 / {t('ПРИМЕНЯТЬ', 'BUILD')}</span><h2>{project?.title || t('Место для твоей практики.', 'A place for your practice.')}</h2><p>{project ? project.description || t('Вернись к своему проекту и выбери небольшую задачу на сегодня.', 'Return to your project and choose a small task for today.') : t('Небольшая программа по теме урока — уже хороший проект. Сохрани идею, чтобы вернуться к ней.', 'A small program based on a lesson makes a good first project. Save an idea to return to.')}</p><button onClick={() => onNavigate({ view: 'projects' })}>{project ? t('К моим проектам', 'Open my projects') : t('Записать идею', 'Save an idea')}<ArrowUpRight size={18} /></button><span className="journal-project-count">{progress.projects.filter(item => item.status === 'completed').length} {t('проектов завершено', 'projects completed')}</span></section></div>

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyProgress, finishLesson, parseProgress, experience, mergeProgress } from '../lib/progress.ts';
 import { validateLearningEvidence } from '../lib/progress-validation.ts';
-import { markLessonVideo, setLessonVideoWatched, markLessonNotes, submitLessonQuiz, gradeQuiz, lessonChecklist, addStudyTime, studyByLanguage, learningStats, saveProject, removeProject } from '../lib/learning.ts';
+import { markLessonVideo, setLessonVideoWatched, markLessonNotes, submitLessonQuiz, setLessonSummary, dueReviews, reviewDueDate, recordReview, gradeQuiz, lessonChecklist, addStudyTime, studyByLanguage, learningStats, setDailyGoal, saveProject, removeProject } from '../lib/learning.ts';
 
 const questions = Array.from({ length: 5 }, (_, index) => ({ id: `q${index}`, prompt: `Question ${index}`, options: ['Correct', 'Incorrect'], answer: 0, explanation: 'Reason' }));
 const date = '2026-11-06T10:00:00.000Z';
@@ -18,7 +18,7 @@ test('video and notes complete automatically in any order; quiz is optional', ()
       taken.add(step);
       assert.equal(Boolean(progress.completed.one), taken.has(0) && taken.has(1));
     });
-    assert.deepEqual(lessonChecklist(progress, 'one'), { video: true, notes: true, quiz: taken.has(2), count: 2, completed: true, legacy: false });
+    assert.deepEqual(lessonChecklist(progress, 'one'), { video: true, notes: true, quiz: taken.has(2), count: 2, total: 2, completed: true, legacy: false });
     assert.deepEqual(parseProgress(JSON.stringify(progress), ['one']), progress);
   }
 });
@@ -154,5 +154,80 @@ test('older video-and-notes progress becomes complete with no quiz or a failed q
   assert.equal(loaded.lessonStates.one.quiz, undefined);
   const checked = validateLearningEvidence(loaded, { one: { video: { url: 'https://example.com/video' } } });
   assert.equal(checked.completed.one, date);
-  assert.equal(validateLearningEvidence(loaded, {}).completed.one, undefined);
+  assert.equal(validateLearningEvidence(loaded, {}).completed.one, date);
+});
+
+test('a lesson without a video completes after reading alone, and only while it has no video', () => {
+  const read = markLessonNotes(emptyProgress(), 'one', date, true);
+  assert.equal(read.completed.one, date);
+  assert.deepEqual(lessonChecklist(read, 'one', false), { video: false, notes: true, quiz: false, count: 1, total: 1, completed: true, legacy: false });
+  assert.equal(experience(read, [{ id: 'one', xp: 50 }]).xp, 50);
+  assert.equal(parseProgress(JSON.stringify(read), ['one']).completed.one, date);
+  assert.equal(validateLearningEvidence(read, {}).completed.one, date);
+  // Notes read before this rule existed complete on the next save.
+  const earlier = markLessonNotes(emptyProgress(), 'one', date);
+  assert.equal(earlier.completed.one, undefined);
+  assert.equal(validateLearningEvidence(earlier, {}).completed.one, date);
+  // A lesson that has a video still needs the checkbox, whatever the client claims.
+  const video = { one: { video: { url: 'https://example.com/video' } } };
+  assert.equal(validateLearningEvidence(read, video).completed.one, undefined);
+  assert.equal(validateLearningEvidence(read, video).lessonStates.one.videoOptional, undefined);
+});
+
+test('a lesson summary is saved with reading, survives reload and is not overwritten by a stale device', () => {
+  const read = markLessonNotes(setLessonSummary(emptyProgress(), 'one', '  Главная идея урока.  ', date), 'one', date, true);
+  assert.equal(read.lessonStates.one.summary, 'Главная идея урока.');
+  assert.equal(read.completed.one, date);
+  assert.equal(setLessonSummary(read, 'one', '   '), read);
+  const loaded = parseProgress(JSON.stringify(read), ['one']);
+  assert.equal(loaded.lessonStates.one.summary, 'Главная идея урока.');
+  assert.equal(parseProgress(JSON.stringify({ ...read, lessonStates: { one: { summary: 'x'.repeat(5_000) } } }), ['one']).lessonStates.one.summary.length, 2_000);
+  const edited = setLessonSummary(loaded, 'one', 'Новое резюме.');
+  const disk = mergeProgress(loaded, edited, loaded);
+  assert.equal(disk.lessonStates.one.summary, 'Новое резюме.');
+  // The phone still holds the old summary and saves its study time with it.
+  assert.equal(mergeProgress(disk, loaded, loaded).lessonStates.one.summary, 'Новое резюме.');
+});
+
+test('completed lessons come back for review at growing intervals, forgetting restarts, stale devices cannot undo', () => {
+  const day = n => new Date(2026, 0, n, 12);
+  const done = markLessonNotes(emptyProgress(), 'one', day(1).toISOString(), true);
+  assert.deepEqual(dueReviews(emptyProgress(), ['one'], day(10)), []);
+  assert.equal(reviewDueDate(done, 'one'), '2026-01-02');
+  assert.deepEqual(dueReviews(done, ['one'], day(1)), []);
+  assert.deepEqual(dueReviews(done, ['one'], day(2)), [{ id: 'one', due: '2026-01-02' }]);
+  let progress = recordReview(done, 'one', true, day(2).toISOString());
+  assert.equal(reviewDueDate(progress, 'one'), '2026-01-05');
+  progress = recordReview(progress, 'one', true, day(5).toISOString());
+  assert.equal(reviewDueDate(progress, 'one'), '2026-01-12');
+  const forgot = recordReview(progress, 'one', false, day(12).toISOString());
+  assert.equal(reviewDueDate(forgot, 'one'), '2026-01-13');
+  assert.equal(forgot.completed.one, done.completed.one);
+  // A device that never saw the reviews saves later and still cannot reset the schedule.
+  assert.equal(mergeProgress(forgot, done, done).lessonStates.one.review.at, day(12).toISOString());
+  assert.deepEqual(parseProgress(JSON.stringify(forgot), ['one']).lessonStates.one.review, forgot.lessonStates.one.review);
+  let finished = done;
+  for (const [index, at] of [2, 5, 12, 33, 93].entries()) { finished = recordReview(finished, 'one', true, new Date(2026, 0, at, 12).toISOString()); assert.equal(finished.lessonStates.one.review.step, index + 1); }
+  assert.equal(reviewDueDate(finished, 'one'), null);
+  const empty = emptyProgress();
+  assert.equal(recordReview(empty, 'one', true), empty);
+});
+
+test('daily goal: defaults to 30 minutes, survives reload and merges; goal streak ignores an unfinished today', () => {
+  assert.equal(emptyProgress().dailyGoalMinutes, 30);
+  assert.equal(parseProgress(JSON.stringify({ version: 1, dailyGoalMinutes: 45 }), []).dailyGoalMinutes, 45);
+  for (const bad of [0, 4, 241, 12.5, '30', null]) assert.equal(parseProgress(JSON.stringify({ version: 1, dailyGoalMinutes: bad }), []).dailyGoalMinutes, 30);
+  const base = emptyProgress();
+  assert.equal(setDailyGoal(base, 30), base);
+  const changed = setDailyGoal(base, 60);
+  assert.equal(changed.dailyGoalMinutes, 60);
+  assert.equal(mergeProgress(changed, base, base).dailyGoalMinutes, 60); // a stale device keeps the new goal
+  assert.equal(mergeProgress(base, setDailyGoal(base, 15), base).dailyGoalMinutes, 15);
+  const session = (date, minutes) => ({ id: `${date}:one:Go`, lessonId: 'one', courseId: 'c', language: 'Go', seconds: minutes * 60, date });
+  const progress = { ...emptyProgress(), dailyGoalMinutes: 20, studySessions: [session('2026-01-01', 25), session('2026-01-03', 20), session('2026-01-04', 30), session('2026-01-05', 5)] };
+  const stats = learningStats(progress, new Date(2026, 0, 5, 18));
+  assert.equal(stats.goalSeconds, 1200); assert.equal(stats.todaySeconds, 300);
+  assert.equal(stats.goalStreak, 2); // Jan 3 and 4; today is not over yet, Jan 2 had nothing
+  assert.equal(learningStats({ ...progress, studySessions: [...progress.studySessions, session('2026-01-05', 15)].map((item, index) => index === 4 ? { ...item, id: 'x' } : item) }, new Date(2026, 0, 5, 18)).goalStreak, 3);
+  assert.equal(learningStats(progress, new Date(2026, 0, 7, 9)).goalStreak, 0);
 });

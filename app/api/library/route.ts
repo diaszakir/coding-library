@@ -1,23 +1,30 @@
 import { createLibraryStore, LibraryError, contentHash } from '@/lib/local-library.mjs';
 import { checkLocalRequest, localJson } from '@/lib/local-request';
+import { zip } from '@/lib/zip';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// Folder browsing and import read the server's disk, so other devices on the network may not use them.
+const serverFolders = new Set(['folders', 'preview', 'import']);
+function onlyThisComputer(loopback: boolean, action: unknown) { if (!loopback && serverFolders.has(action as string)) throw new LibraryError('Импорт папок доступен только на компьютере с сервером', 403); }
 function failure(error: unknown) { return Response.json({ error: error instanceof Error ? error.message : 'Не удалось выполнить операцию' }, { status: error instanceof LibraryError ? error.status : 400 }); }
 export async function GET(request: Request) {
   try {
-    checkLocalRequest(request);
+    const loopback = checkLocalRequest(request);
     const store = createLibraryStore(); const url = new URL(request.url); const action = url.searchParams.get('action');
+    onlyThisComputer(loopback, action);
+    if (action === 'backup') return new Response(zip(store.backup()), { headers: { 'Content-Type': 'application/zip', 'Cache-Control': 'no-store' } });
     let result;
     if (action === 'folders') result = store.folders(url.searchParams.get('path'));
     else if (action === 'note') { const note = store.note(url.searchParams.get('id'),url.searchParams.get('language')); result = { ...note, hash: contentHash(note.text) }; }
     else if (action === 'lesson') result = store.lesson(url.searchParams.get('id'));
+    else if (action === 'search') result = store.search(url.searchParams.get('q') || '');
     else result = store.catalog();
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) { return failure(error); }
 }
 export async function POST(request: Request) {
   try {
-    checkLocalRequest(request,true); const input = await localJson(request); const store = createLibraryStore();
+    const loopback = checkLocalRequest(request,true); const input = await localJson(request); onlyThisComputer(loopback, input.action); const store = createLibraryStore();
     let result;
     switch (input.action) {
       case 'preview': result = store.preview(input.path); break;
