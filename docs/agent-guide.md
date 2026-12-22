@@ -42,6 +42,7 @@ pnpm course:create --title "Мой курс" --path ./templates/course-folder --
 | Операция | Запрос |
 | --- | --- |
 | Каталог и реальные ID | `GET /api/library` |
+| Резервная копия (ZIP) | `GET /api/library?action=backup` |
 | Создать курс | `POST /api/library`, JSON: `action: "create"`, `title`, `category`, `difficulty`, необязательный `note` |
 | Добавить тему | `POST /api/library`, JSON: `action: "add-note"`, `id` курса, `note` |
 | Прочитать исходный текст | `GET /api/library?action=note&id=<lessonId>&language=ru` |
