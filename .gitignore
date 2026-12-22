@@ -55,6 +55,9 @@ next-env.d.ts
 /library-data/
 /course-sources/
 /backups/
+/library-backup/
+# Downloaded backups, zipped or unpacked.
+devlibrary-*
 /portable-output/
 /pnpm-store/
 /.pnpm-store/
