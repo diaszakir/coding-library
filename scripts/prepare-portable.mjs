@@ -9,7 +9,7 @@ const registryFiles = ['python-notebooks.json', 'python-video-basics.json', 'pyt
 const rootFiles = ['.dockerignore', '.env.example', '.gitignore', '.npmrc', 'AGENTS.md', 'README.md', 'components.json', 'eslint.config.mjs', 'next.config.ts', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'postcss.config.mjs', 'tsconfig.json', 'compose.yaml', '.github/workflows/ci.yml'];
 const safeScripts = ['launch.mjs', 'create-course.mjs', 'import-courses.mjs', 'note-files.mjs', 'course-paths.mjs', 'prepare-portable.mjs'];
 const safeDocs = ['ai-course-rules.md', 'agent-guide.md', 'custom-courses.md'];
-const safeTests = ['local-library.test.mjs', 'note-formats.test.mjs', 'course-paths.test.mjs', 'course-curriculum.test.mjs', 'learning.test.mjs', 'learning-resume.test.mjs', 'progress.test.mjs', 'progress-sync.test.mjs', 'create-course-cli.test.mjs', 'portable.test.mjs', 'runtime.test.mjs'];
+const safeTests = ['local-library.test.mjs', 'note-formats.test.mjs', 'course-paths.test.mjs', 'course-curriculum.test.mjs', 'learning.test.mjs', 'learning-resume.test.mjs', 'progress.test.mjs', 'progress-sync.test.mjs', 'create-course-cli.test.mjs', 'portable.test.mjs', 'auth.test.mjs', 'runtime.test.mjs'];
 
 function write(root, relative, text) {
   const target = path.join(root, relative);

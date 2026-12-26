@@ -14,6 +14,11 @@ services:
       PORT: "3000"
       DEVLIBRARY_DATA_DIR: /app/library-data
       DEVLIBRARY_ALLOW_NETWORK: "${DEVLIBRARY_ALLOW_NETWORK:-false}"
+      DEVLIBRARY_OWNER_EMAIL: "${DEVLIBRARY_OWNER_EMAIL:-}"
+      DEVLIBRARY_OWNER_PASSWORD: "${DEVLIBRARY_OWNER_PASSWORD:-}"
+      DEVLIBRARY_PUBLIC_URL: "${DEVLIBRARY_PUBLIC_URL:-}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
     volumes:
       - library-data:/app/library-data
     security_opt:
