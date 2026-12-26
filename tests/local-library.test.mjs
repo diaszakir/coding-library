@@ -251,3 +251,28 @@ test('reads reuse the parsed library, notice changes on disk and never see an un
   fs.writeFileSync(file, JSON.stringify(outside));
   assert.equal(store.catalog().courses[0].title, 'Edited outside');
 });
+
+test('empty initialization needs no seed files and never resets an existing library', t => {
+  const { root } = fixture(t);
+  const data = path.join(root, 'library');
+  const missingSeed = path.join(root, 'missing');
+  const store = createLibraryStore(data, missingSeed, { seed: 'empty' });
+  assert.equal(store.catalog().courses.length, 0);
+  const { id } = store.createCourse({ title: 'Keep this course' });
+  store.saveProgress({ custom: 'preserve' });
+  const reopened = createLibraryStore(data, missingSeed, { seed: 'empty' });
+  assert.equal(reopened.catalog().courses[0].id, id);
+  assert.deepEqual(reopened.progress(), { custom: 'preserve' });
+});
+
+test('IPv6 loopback works and LAN access remains opt-in with exact same-origin writes', t => {
+  const old = process.env.DEVLIBRARY_ALLOW_NETWORK;
+  t.after(() => { if (old === undefined) delete process.env.DEVLIBRARY_ALLOW_NETWORK; else process.env.DEVLIBRARY_ALLOW_NETWORK = old; });
+  const request = (host, origin) => new Request('http://localhost/api/library', { method: 'POST', headers: { host, origin, 'content-type': 'application/json' }, body: '{}' });
+  delete process.env.DEVLIBRARY_ALLOW_NETWORK;
+  assert.doesNotThrow(() => checkLocalRequest(request('[::1]:3000', 'http://[::1]:3000'), true));
+  assert.throws(() => checkLocalRequest(request('192.168.1.5:3000', 'http://192.168.1.5:3000'), true));
+  process.env.DEVLIBRARY_ALLOW_NETWORK = 'true';
+  assert.doesNotThrow(() => checkLocalRequest(request('192.168.1.5:3000', 'http://192.168.1.5:3000'), true));
+  for (const host of ['evil.test', '8.8.8.8:3000', '192.168.1.999:3000', '192.168.1.5:3000']) assert.throws(() => checkLocalRequest(request(host, 'https://evil.test'), true));
+});

@@ -3,13 +3,12 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { FolderOpen, Plus, Pencil, Trash2, RotateCcw, ArrowLeft, BookOpen, RefreshCw, Download } from 'lucide-react';
 import { useCatalog, libraryRequest } from '@/components/catalog-provider';
-import { MembersPanel } from '@/components/members';
 import type { Course } from '@/lib/catalog';
 import { AddNoteForm, CourseCreator, CourseOptions, defaultFields, type CourseFields } from '@/components/course-authoring';
 
 type Note = { id: string; language: string; text: string; hash: string; path: string; shared: boolean };
 export function CourseManager({ onOpen, initialCourse }: { onOpen: (id: string) => void; initialCourse?: string }) {
-  const { catalog, reload, account } = useCatalog();
+  const { catalog, reload } = useCatalog();
   const [edit, setEdit] = useState<string | null>(initialCourse || null);
   const [fields, setFields] = useState<CourseFields>(catalog.courses.find(course => course.id === initialCourse) || defaultFields);
   const [addingNote, setAddingNote] = useState(false);
@@ -83,7 +82,6 @@ export function CourseManager({ onOpen, initialCourse }: { onOpen: (id: string) 
       <div className="managed-courses">{catalog.courses.filter(c => `${c.title} ${c.tags.join(' ')}`.toLowerCase().includes(search.toLowerCase())).map(course => <article key={course.id} className="managed-course"><div className="managed-course-info"><span className="tech-mark" style={{ background:course.color,color:'#fff' }}>{course.mark}</span><div><h2>{course.title}</h2><p>Тем: {course.lessons.length} · {catalog.categories.find(c => c.id === course.category)?.titles.ru}</p></div></div><div className="manager-actions"><button className="text-button" onClick={() => onOpen(course.id)}><BookOpen size={16}/>Открыть</button><button className="secondary-button" onClick={() => start(course)}><Pencil size={15}/>Редактировать</button><button className="text-button danger" aria-label={`Удалить ${course.title}`} onClick={() => setDeleting(course.id)}><Trash2 size={16}/></button></div>{deleting === course.id && <div className="delete-confirm" role="group" aria-label="Подтверждение удаления"><p>Убрать «{course.title}» из библиотеки? Файлы и прогресс сохранятся, курс можно восстановить из корзины.</p><button className="secondary-button danger" disabled={busy} onClick={() => void run(async () => { await libraryRequest({ action:'delete',id:course.id }); await reload(); setDeleting(null); setMessage('Курс перемещён в корзину.'); })}>В корзину</button><button className="text-button" onClick={() => setDeleting(null)}>Отмена</button></div>}</article>)}</div>
       {!catalog.courses.length && <p>Библиотека пуста. Добавь курс из папки или создай его здесь.</p>}
       <section className="manager-trash"><h2>Корзина <span>{catalog.trash.length}</span></h2><p>Курсы здесь хранятся вместе с файлами и прогрессом.</p>{catalog.trash.map(course => <div key={course.id}><span>{course.title}</span><button className="text-button" disabled={busy} onClick={() => void run(async () => { await libraryRequest({ action:'restore',id:course.id }); await reload(); setMessage('Курс восстановлен.'); })}><RotateCcw size={15}/>Восстановить</button></div>)}</section>
-      {account && <MembersPanel/>}
     </>}
     {busy && <p role="status" className="manager-busy">Выполняем операцию…</p>}
   </section>;

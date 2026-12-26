@@ -2,7 +2,6 @@ packages:
   - .
 
 # Explicitly approve the native installers used by Next.js and ESLint.
-# No interactive approval is needed inside a Docker build.
 allowBuilds:
   sharp: true
   unrs-resolver: true

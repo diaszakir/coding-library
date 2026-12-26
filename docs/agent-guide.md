@@ -33,7 +33,7 @@ pnpm course:create --title "Мой курс" --path ./templates/course-folder --
 
 Сначала прочитай `AGENTS.md`, [правила курсов](ai-course-rules.md), схему `lib/catalog.ts`, реестр `data/lesson-learning.ts` и [шаблон запроса](../templates/ai-authoring-prompt.md). Перед изменением приложения прочитай документацию установленного Next.js в `node_modules/next/dist/docs/`.
 
-Создавай курсы через редактор или существующий Store/API. На сервере `createLibraryStore` из `lib/local-library.mjs` должен получать явно выбранный `DEVLIBRARY_DATA_DIR`. Для новой пустой библиотеки используется `DEVLIBRARY_SEED=empty`; существующую библиотеку эта настройка не очищает. Не включай чужие курсы, прогресс и резервные копии в переносимую версию приложения. Не переписывай `library.json` и `progress.json` вручную.
+Создавай курсы через редактор или существующий Store/API. На сервере `createLibraryStore` из `lib/local-library.mjs` должен получать явно выбранный `DEVLIBRARY_DATA_DIR`. Для новой пустой библиотеки используется `DEVLIBRARY_SEED=empty`; существующую библиотеку эта настройка не очищает. Не включай чужие курсы, прогресс и резервные копии в Git. Не переписывай `library.json` и `progress.json` вручную.
 
 Методы Store: `catalog()`, `createCourse(input)`, `importCourse(input)`, `addNote(courseId, note)`, `note(lessonId, language)`, `saveNote(lessonId, language, text, hash)`. Для обновления файлового курса существует `refreshCourse(courseId)`.
 
@@ -47,8 +47,6 @@ pnpm course:create --title "Мой курс" --path ./templates/course-folder --
 | Добавить тему | `POST /api/library`, JSON: `action: "add-note"`, `id` курса, `note` |
 | Прочитать исходный текст | `GET /api/library?action=note&id=<lessonId>&language=ru` |
 | Сохранить текст | `POST /api/library`, JSON: `action: "save-note"`, `id` урока, `language`, `text`, полученный `hash` |
-
-Если задан `DEVLIBRARY_OWNER_EMAIL`, запросы требуют входа, а менять курсы может только владелец. Не читай и не меняй `auth.json`, не проси у пользователя пароль: работай через `createLibraryStore` или передай пользователю готовый текст.
 
 Объект `note` содержит `title`, `language` (`ru` или `en`) и `text` в Markdown. После создания курса прочитай возвращённый `id`; после добавления темы — `lessonId`. При конфликте `409` прочитай актуальный текст и объедини правки; не подменяй хеш для принудительного сохранения.
 

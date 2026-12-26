@@ -18,6 +18,8 @@ const eslintConfig = defineConfig([
     "reports/python-course-qa/**",
     "reports/go-journal-qa/**",
     "work/**",
+    "library-data/**",
+    "course-sources/**",
   ]),
   {
     files: ["components/ui/**/*.{ts,tsx}"],

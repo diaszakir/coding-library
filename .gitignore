@@ -17,7 +17,6 @@
 
 # next.js
 /.next/
-/.vinext/
 /out/
 
 # misc
@@ -33,13 +32,9 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
-# vercel
-.vercel
-
 # typescript
 next-env.d.ts
 /dist/
-/.wrangler/
 # Checkout-local execution profile and tool state; never publish them.
 /.sites-runtime/
 /.agents/
@@ -51,14 +46,13 @@ next-env.d.ts
 /reports/python-course-qa/
 /reports/go-journal-qa/
 
-# Personal libraries and portable export output are never source code.
+# Personal libraries are never source code.
 /library-data/
 /course-sources/
 /backups/
 /library-backup/
 # Downloaded backups, zipped or unpacked.
 devlibrary-*
-/portable-output/
 /pnpm-store/
 /.pnpm-store/
 !.env.example

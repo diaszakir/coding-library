@@ -2,13 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCatalog } from '@/components/catalog-provider';
 import { technologyIds } from '@/data/roadmaps';
-import { emptyProgress, parseProgress, mergeProgress, STORAGE_KEY as OWNER_STORAGE_KEY, type LearningProgress } from '@/lib/progress';
+import { emptyProgress, parseProgress, mergeProgress, STORAGE_KEY, type LearningProgress } from '@/lib/progress';
 import { flushProgressWrites, sameProgress, type ProgressCheckpoint, type ProgressSaveState, type ProgressWrite } from '@/lib/progress-sync';
+const PENDING_STORAGE_KEY = `${STORAGE_KEY}.pending`;
 export function useLearning() {
-  const { catalog, account } = useCatalog();
-  // Accounts sharing a browser must not receive each other's unsaved progress.
-  const STORAGE_KEY = account && !account.owner ? `${OWNER_STORAGE_KEY}.${account.id}` : OWNER_STORAGE_KEY;
-  const PENDING_STORAGE_KEY = `${STORAGE_KEY}.pending`;
+  const { catalog } = useCatalog();
   const ids = catalog.knownLessonIds, courseIds = catalog.knownCourseIds;
   const [progress, setProgress] = useState(emptyProgress);
   const [ready, setReady] = useState(false);
@@ -26,7 +24,7 @@ export function useLearning() {
       } else localStorage.removeItem(PENDING_STORAGE_KEY);
       localStorage.setItem(STORAGE_KEY, snapshot);
     } catch { /* Disk is the primary storage; browser storage is optional. */ }
-  }, [STORAGE_KEY,PENDING_STORAGE_KEY]);
+  }, []);
   const send = useCallback(async (write: ProgressWrite) => {
     const body = JSON.stringify(write);
     const response = await fetch('/api/progress', { method: 'POST', headers: { 'Content-Type':'application/json' }, body, keepalive: new TextEncoder().encode(body).length < 60_000 });
@@ -95,7 +93,7 @@ export function useLearning() {
     };
     window.addEventListener('storage',sync);
     return () => { active = false; window.removeEventListener('storage',sync); };
-  }, [ids,courseIds,checkpoint,send,STORAGE_KEY,PENDING_STORAGE_KEY]);
+  }, [ids,courseIds,checkpoint,send]);
   const update = useCallback((change: (old: LearningProgress) => LearningProgress) => {
     const base = current.current;
     const next = change(base);
