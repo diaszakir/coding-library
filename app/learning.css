@@ -1,5 +1,5 @@
 .video-confirmation{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid var(--border);border-radius:9px;background:var(--secondary);cursor:pointer;font-size:14px;font-weight:600;margin-top:16px}.video-confirmation input{width:19px;height:19px;accent-color:var(--primary);margin-top:2px;flex-shrink:0}.video-confirmation small{display:block;color:var(--muted-foreground);font-size:12px;line-height:1.7;font-weight:400;margin-top:4px}.video-confirmation:has(input:focus-visible){outline:2px solid var(--primary);outline-offset:3px}.optional-quiz summary{cursor:pointer;padding:13px 0;color:var(--primary);font-size:14px;font-weight:600}.optional-quiz summary:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
-.lesson-checklist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:24px 0;background:var(--border)}
+.lesson-checklist{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:1px;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin:24px 0;background:var(--border)}
 .lesson-checklist a{display:flex;align-items:center;gap:9px;padding:16px 13px;background:var(--card);font-size:12px;color:var(--muted-foreground);min-width:0}
 .lesson-checklist a:hover{background:var(--hover)}
 .lesson-checklist a>svg{flex-shrink:0}.lesson-checklist a.stage-done{background:var(--accent);color:var(--primary)}
@@ -47,5 +47,5 @@
 .workflow-result h2{font:400 24px/1.45 var(--font-serif)}
 .workflow-result.is-complete{border-color:var(--primary)}
 .workflow-result.is-complete>.stage-icon{border-color:var(--primary)}
-@media(max-width:767px){.lesson-checklist{grid-template-columns:1fr}.lesson-checklist a{padding:12px 15px}.checklist-arrow{transform:rotate(90deg)}.lesson-stage{padding:19px}.external-video{gap:12px;padding:20px 16px}.external-video strong{font-size:14px}.video-play{width:38px;height:38px}.external-video>svg{display:none}.lesson-stage-heading h2{font-size:22px}.study-timer>span:not(.timer-dot){flex-basis:45%}.workflow-result .text-button{width:100%;margin-left:51px}}
+@media(max-width:767px){.lesson-checklist{grid-auto-flow:row}.lesson-checklist a{padding:12px 15px}.checklist-arrow{transform:rotate(90deg)}.lesson-stage{padding:19px}.external-video{gap:12px;padding:20px 16px}.external-video strong{font-size:14px}.video-play{width:38px;height:38px}.external-video>svg{display:none}.lesson-stage-heading h2{font-size:22px}.study-timer>span:not(.timer-dot){flex-basis:45%}.workflow-result .text-button{width:100%;margin-left:51px}}
 @media(prefers-reduced-motion:reduce){.external-video{transition:none}}
