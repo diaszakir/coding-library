@@ -5,7 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Empty, EmptyTitle, EmptyDescription } from '@/components/ui/empty';
-import { useCatalog } from '@/components/catalog-provider';
+import { authRequest, useCatalog } from '@/components/catalog-provider';
 import { roadmaps, roadmapGroups, technologies, type Technology } from '@/data/roadmaps';
 import { technologyState, roadmapProgress, isCourseStudied } from '@/lib/roadmap-progress';
 import { experience, setTechnologyStudied, resetTechnologyStatus, type LearningProgress } from '@/lib/progress';
@@ -97,8 +97,9 @@ export function RoadmapsView({ roadmapId, ...props }: Props & { roadmapId?: stri
 }
 
 export function ProfileView(props: Props) {
-  const { catalog } = useCatalog();
+  const { catalog, account } = useCatalog();
   const [filter, setFilter] = useState('studied');
+  const [signOutError, setSignOutError] = useState('');
   const { progress, onNavigate } = props;
   const t = translator(progress.language);
   const stats = experience(progress, catalog.lessons);
@@ -109,6 +110,8 @@ export function ProfileView(props: Props) {
   const activeRoadmaps = roadmaps.map(roadmap => ({ roadmap, summary: roadmapProgress(roadmap, technologies, progress, catalog.courses) })).filter(item => item.summary.studied > 0);
   return <section>
     <div className="profile-heading"><span className="profile-symbol"><UserRound size={30} /></span><div><span className="eyebrow">{t('ТВОЯ БАЗА ЗНАНИЙ', 'YOUR KNOWLEDGE BASE')}</span><h1>{t('Мой профиль', 'My profile')}</h1><p>{t('Изученные технологии и направления, в которых ты продвигаешься.', 'Technologies you have studied and paths you are progressing through.')}</p></div></div>
+    {account && <p className="roadmap-help">{account.email} <button className="text-button" onClick={() => void authRequest({ action: 'logout' }).then(() => window.location.reload(), error => setSignOutError(error.message))}>{t('Выйти', 'Sign out')}</button></p>}
+    {signOutError && <p className="storage-warning" role="alert">{signOutError}</p>}
     <div className="profile-stats"><div><strong>{studied.length}</strong><span>{t('изучено технологий', 'technologies studied')}</span></div><div><strong>{finishedCourses.length}</strong><span>{t('пройдено курсов', 'courses completed')}</span></div><div><strong>{stats.level}</strong><span>{t('уровень', 'level')}</span></div><div><strong>{stats.xp}</strong><span>XP</span></div></div>
     <p className="roadmap-help">{t('Технологии появляются после прохождения связанного курса или по твоей отметке. Все доступные конспекты курса тоже засчитываются. Это история обучения, а не оценка владения. Данные сохраняются в этом браузере.', 'Technologies appear after completing a linked course or by your own assessment. Finishing all available course notes also counts. This is a learning history, not a proficiency rating. Data is saved in this browser.')}</p>
     <Tabs value={filter} onValueChange={setFilter} className="learning-tabs"><TabsList aria-label={t('Технологии профиля', 'Profile technologies')}><TabsTrigger value="studied">{t('Изучено', 'Studied')} · {studied.length}</TabsTrigger><TabsTrigger value="learning">{t('В процессе', 'In progress')} · {learning.length}</TabsTrigger><TabsTrigger value="all">{t('Все технологии', 'All technologies')} · {technologies.length}</TabsTrigger></TabsList><TabsContent value={filter}>
