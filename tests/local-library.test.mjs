@@ -231,3 +231,23 @@ test('an unpacked backup opens as the same library, with trash, progress, old no
   restored.refreshCourse(empty);
   assert.throws(() => store.backup(10),error => error.status === 413);
 });
+
+test('reads reuse the parsed library, notice changes on disk and never see an unsaved edit', t => {
+  const { store, input, data, seed } = fixture(t); const { id } = store.importCourse(input);
+  const file = path.join(data, 'library.json');
+  const lessonId = store.catalog().lessons[0].id;
+  assert.equal(createLibraryStore(data, seed).lesson(lessonId), store.lesson(lessonId));
+
+  // A write that fails after changing its copy must not leak into later reads.
+  const before = JSON.stringify(store.catalog());
+  const rename = fs.renameSync;
+  fs.renameSync = () => { throw new Error('disk full'); };
+  try { assert.throws(() => store.updateCourse(id, { ...input, title: 'Unsaved' }), /disk full/); assert.throws(() => store.deleteCourse(id), /disk full/); }
+  finally { fs.renameSync = rename; }
+  assert.equal(JSON.stringify(store.catalog()), before);
+
+  // Another process, such as course:create or a restored backup, replaces the file.
+  const outside = JSON.parse(fs.readFileSync(file, 'utf8')); outside.courses[0].title = 'Edited outside';
+  fs.writeFileSync(file, JSON.stringify(outside));
+  assert.equal(store.catalog().courses[0].title, 'Edited outside');
+});

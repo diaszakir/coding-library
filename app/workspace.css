@@ -35,8 +35,8 @@
   --journal-line: #e2dac7;
   --journal-warm: #a4694d;
   --font-serif: Georgia, 'Times New Roman', serif;
-  --font-sans: Onest, 'Segoe UI', Arial, sans-serif;
-  --font-mono: 'JetBrains Mono', Consolas, monospace;
+  --font-sans: 'Onest Variable', 'Segoe UI', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', Consolas, monospace;
 }
 :root[data-theme=dark] {
   --background: #1a1e25;

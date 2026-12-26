@@ -1,5 +1,7 @@
-/* eslint-disable @next/next/no-page-custom-font -- This shared App Router layout loads fonts for every route. */
 import type { Metadata } from "next";
+// Served from this app: a stylesheet on fonts.googleapis.com blocked the first paint until Google answered.
+import "@fontsource-variable/onest";
+import "@fontsource-variable/jetbrains-mono";
 import "./theme.css";
 import "./reader.css";
 import "./roadmaps.css";
@@ -24,7 +26,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ru" data-scroll-behavior="smooth" suppressHydrationWarning>
-      <head><link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" /><link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" /><script dangerouslySetInnerHTML={{ __html: `try{var savedTheme=localStorage.getItem('devlibrary.theme.v1');document.documentElement.dataset.theme=savedTheme==='dark'||savedTheme==='light'?savedTheme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch{}` }} /></head>
+      <head><script dangerouslySetInnerHTML={{ __html: `try{var savedTheme=localStorage.getItem('devlibrary.theme.v1');document.documentElement.dataset.theme=savedTheme==='dark'||savedTheme==='light'?savedTheme:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}catch{}` }} /></head>
       <body className="antialiased">{children}</body>
     </html>
   );
